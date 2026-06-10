@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Компании — Voice CRM{% endblock %}
+{% block page_title %}Компании{% endblock %}
+{% block page_subtitle %}Поиск по внешней таблице declarers: название, ИНН, ОГРН, контакты и адрес{% endblock %}
+{% block top_actions %}<a class="btn" href="{{ base_path }}/queue">Добавить звонок</a>{% endblock %}
+{% block content %}
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header"><div class="panel-title">Поиск компаний</div><div class="panel-sub">Источник: PostgreSQL declarers</div></div>
+  <form class="filters" method="get" action="{{ base_path }}/companies-page">
+    <input name="q" value="{{ q }}" placeholder="Название, ИНН, ОГРН, телефон, адрес" />
+    <button class="btn btn-primary" type="submit">Найти</button>
+    <a class="btn btn-ghost" href="{{ base_path }}/companies-page">Сброс</a>
+  </form>
+  {% if not source_ok %}
+  <div class="settings-note">
+    <div class="settings-note-title">Источник компаний не подключён</div>
+    <div>{{ source_error or 'Заполните DECLARERS_* в .env и перезапустите CRM.' }}</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-header"><div class="panel-title">Список компаний</div><div class="panel-sub">{{ items|length }} найдено</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Компания</th><th>ИНН / ОГРН</th><th>Регион</th><th>Телефон</th><th>ОКВЭД</th><th>Адрес</th><th>Действия</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="mono">{{ item.id }}</td>
+      <td><div class="row-title">{{ item.name }}</div><div class="row-sub">{{ item.opf or item.state or item.source_table or '—' }}</div></td>
+      <td><div class="mono">{{ item.inn }}</div><div class="row-sub mono">{{ item.ogrn or '—' }}</div></td>
+      <td>{{ item.region or '—' }}</td>
+      <td class="mono">{{ item.phone or '—' }}</td>
+      <td>{{ item.okved or '—' }}</td>
+      <td>{{ item.address|short(140) }}</td>
+      <td class="actions">
+        <a class="btn btn-sm btn-primary" href="{{ base_path }}/queue?company_id={{ item.id }}">В очередь</a>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="empty">Введите запрос и нажмите “Найти”</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Очередь — Voice CRM{% endblock %}
+{% block page_title %}Очередь звонков{% endblock %}
+{% block page_subtitle %}Добавление номеров, расписание, ручной запуск и удаление задач{% endblock %}
+{% block top_actions %}
+<button class="btn btn-primary" onclick="openModal('addQueueModal')">+ Добавить в очередь</button>
+<button class="btn" onclick="openModal('queueSettingsModal')">⚙ Настройки очереди</button>
+<a class="btn" href="{{ base_path }}/campaigns-page">Кампании</a>
+{% endblock %}
+{% block content %}
+<div class="panel" id="queueTasksPanel" data-auto-refresh="true">
+  <div class="panel-header"><div class="panel-title">Задачи на звонок</div><div class="panel-sub"><span data-queue-count>{{ tasks|length }}</span> показано · <span class="queue-refresh-status" data-queue-refresh-status>автообновление</span></div></div>
+  <div class="tabs">
+    <a class="tab {% if not selected_status %}active{% endif %}" href="{{ base_path }}/queue">Все</a>
+    {% for s in ['scheduled','queued','sent_to_dialer','completed','retry_scheduled','failed','cancelled'] %}
+    <a class="tab {% if selected_status == s %}active{% endif %}" href="{{ base_path }}/queue?status={{ s }}{% if selected_campaign_id %}&campaign_id={{ selected_campaign_id }}{% endif %}">{{ s|status_label }} ({{ status_counts.get(s, 0) }})</a>
+    {% endfor %}
+  </div>
+  <form class="filters" onsubmit="event.preventDefault(); submitFilters(this)">
+    <select name="campaign_id"><option value="">Все кампании</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+    <select name="status"><option value="">Все статусы</option>{% for s in ['created','scheduled','queued','dispatching','sent_to_dialer','calling','completed','retry_scheduled','failed','cancelled','paused','expired'] %}<option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s|status_label }}</option>{% endfor %}</select>
+    <button class="btn" type="submit">Применить</button><a class="btn btn-ghost" href="{{ base_path }}/queue">Сброс</a>
+  </form>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Контрагент</th><th>Телефон</th><th>Цель</th><th>Приоритет</th><th>Статус</th><th>Попыток</th><th>Следующий запуск</th><th>Действия</th></tr></thead>
+    <tbody>
+    {% for t in tasks %}<tr>
+      <td class="mono">{{ t.id }}</td>
+      <td><a class="row-title" href="{{ base_path }}/leads/{{ t.lead_id }}/card">{{ t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id) }}</a><div class="row-sub">{{ t.campaign.name if t.campaign else ('Кампания #' ~ t.campaign_id) }} · {{ t.lead.region or '—' }}</div></td>
+      <td class="mono">{{ t.phone }}</td>
+      <td>{{ t.objective|short(120) }}</td>
+      <td><span class="badge {{ t.priority|badge_class }}">{{ t.priority|status_label }}</span></td>
+      <td><span class="badge {{ t.status|badge_class }}">{{ t.status|status_label }}</span></td>
+      <td class="mono">{{ t.attempt_count }}</td>
+      <td class="mono">{{ t.scheduled_at|dt }}</td>
+      <td class="actions">
+        <button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button>
+        <button class="btn btn-sm" onclick="openRescheduleTaskModal(this)" data-task-id="{{ t.id }}" data-scheduled-at="{{ t.scheduled_at|dt_local }}" data-task-label="{{ (t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id))|e }}">Перенести</button>
+        <button class="btn btn-sm" onclick="cancelTask({{ t.id }})">Отмена</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteTask({{ t.id }})">Удалить</button>
+      </td>
+    </tr>{% else %}<tr><td colspan="9" class="empty">Задач в очереди нет</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="modal-backdrop" id="addQueueModal" data-default-slot="{{ next_slot }}">
+  <div class="modal">
+    <div class="modal-header">
+      <div><div class="modal-title">Добавить в очередь</div><div class="modal-sub">Быстрый звонок по номеру или выбор компании из базы</div></div>
+      <button class="btn modal-close" onclick="closeModal('addQueueModal')" type="button">×</button>
+    </div>
+    <form id="addQueueForm" onsubmit="event.preventDefault(); addToQueueForm(this)">
+      <div class="modal-body">
+        <div class="radio-tabs">
+          <label class="radio-card active-option"><input type="radio" name="mode" value="simple" checked onchange="toggleQueueMode('simple'); refreshNextSlotForQueue()"><strong>Быстрый звонок</strong><span>Только номер, без выбора компании.</span></label>
+          <label class="radio-card"><input type="radio" name="mode" value="campaign" onchange="toggleQueueMode('campaign'); refreshNextSlotForQueue()"><strong>Компании</strong><span>Выберите компанию из базы и настройте звонок.</span></label>
+        </div>
+        <div class="modal-grid">
+<div data-queue-mode="campaign" class="hidden field full declarer-picker">
+            <div class="field-header with-action">
+              <label class="form-label">Компания из базы declarers</label>
+            </div>
+            <input type="hidden" name="declarer_id" />
+            <input type="hidden" name="company_inn" />
+            <input type="hidden" name="company_ogrn" />
+            <input type="hidden" name="company_address" />
+            <div class="company-picker-layout">
+              <div class="company-picker-left">
+                <div class="inline-actions">
+                  <input data-declarer-search placeholder="Поиск: название, ИНН, регион" autocomplete="off" oninput="filterDeclarerCompanies(this)" />
+                  <button class="btn" type="button" onclick="searchDeclarersForQueue(this)">Найти</button>
+                  <button class="btn btn-ghost" type="button" onclick="clearDeclarerSelection(this)">Очистить</button>
+                </div>
+                <div class="field-hint">В разделе “Компании” показывается весь список. Поиск фильтрует уже загруженные компании прямо в списке.</div>
+                <div class="declarer-results hidden" data-declarer-results></div>
+              </div>
+              <div class="company-picker-right">
+                <div class="declarer-selected empty-state" data-declarer-selected>
+                  <strong>Компания не выбрана</strong>
+                  <span>Выберите компанию из списка слева, чтобы увидеть полные данные и подставить их в звонок.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Телефон</label></div>
+            <input name="phone" placeholder="Телефон для звонка" required />
+          </div>
+
+          <div class="field">
+            <div class="field-header with-action"><label class="form-label">Дата и время</label><button class="field-action" type="button" onclick="refreshNextSlotForQueue(true)">Авто +5 мин</button></div>
+            <input name="scheduled_at" type="datetime-local" data-autofill-next-slot min="{{ min_datetime_local }}" />
+            <div class="field-hint">По умолчанию ставится через 5 минут после последнего запланированного звонка. Время указывается в {{ timezone_label }}.</div>
+          </div>
+
+          <div data-queue-mode="campaign" class="hidden field">
+            <div class="field-header"><label class="form-label">Компания / контрагент</label></div>
+            <input name="company_name" placeholder="ООО АгроТехника" />
+          </div>
+
+          <div data-queue-mode="campaign" class="hidden field">
+            <div class="field-header"><label class="form-label">Контакт</label></div>
+            <input name="contact_name" placeholder="Иван" />
+          </div>
+
+          <div data-queue-mode="campaign" class="hidden field">
+            <div class="field-header"><label class="form-label">Регион</label></div>
+            <input name="region" placeholder="Краснодарский край" />
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Оборудование</label></div>
+            <input name="equipment_interest" placeholder="зерносушилка / сепаратор" />
+          </div>
+
+          <div class="field full">
+            <div class="field-header"><label class="form-label">Приоритет</label></div>
+            <div class="toggle-group" data-toggle-group>
+              <label class="toggle-option active"><input type="radio" name="priority" value="normal" checked><span>Обычный</span></label>
+              <label class="toggle-option danger"><input type="radio" name="priority" value="high"><span>Высокий</span></label>
+              <label class="toggle-option neutral"><input type="radio" name="priority" value="low"><span>Низкий</span></label>
+            </div>
+          </div>
+
+          <div class="full field">
+            <div class="field-header"><label class="form-label">Цель звонка</label></div>
+            <textarea name="objective" placeholder="Предложить оборудование и выяснить интерес, бюджет, сроки и ЛПР"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn" type="button" onclick="closeModal('addQueueModal')">Отмена</button><button class="btn btn-primary" type="submit">Добавить</button></div>
+    </form>
+  </div>
+</div>
+
+
+<div class="modal-backdrop" id="queueSettingsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">Настройки очереди и перезвонов</div>
+        <div class="modal-sub">Здесь задаётся, когда CRM повторно поставит задачу в очередь после недозвона, занято или ошибки.</div>
+      </div>
+      <button class="btn modal-close" onclick="closeModal('queueSettingsModal')" type="button">×</button>
+    </div>
+    <form id="retrySettingsForm" onsubmit="event.preventDefault(); updateRetrySettingsForm(this)">
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="field full">
+            <div class="field-header"><label class="form-label">Максимум попыток</label></div>
+            <input name="max_attempts" type="number" min="1" max="20" value="{{ retry_settings.max_attempts }}" />
+            <div class="field-hint">После достижения лимита лид закрывается как “Закрыт”. Для кампаний с собственным лимитом используется лимит кампании.</div>
+          </div>
+
+          {% for status, rule in retry_settings.rules.items() %}
+          <div class="field retry-rule-card">
+            <div class="field-header">
+              <label class="form-label">{{ rule.label }}</label>
+              <label class="mini-check"><input type="checkbox" name="{{ status }}_enabled" {% if rule.enabled %}checked{% endif %}> Вкл</label>
+            </div>
+            <input name="{{ status }}_minutes" type="number" min="1" max="43200" value="{{ rule.retry_after_minutes }}" />
+            <div class="field-hint">Минут до следующей попытки. Статус: <span class="mono">{{ status }}</span></div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="settings-note">
+          <div class="settings-note-title">Как это работает</div>
+          <div>Webhook от звонилки возвращает статус. CRM смотрит правило выше, меняет задачу на “Перезвон” и кладёт её в Celery на рассчитанное время.</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" type="button" onclick="closeModal('queueSettingsModal')">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сохранить настройки</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

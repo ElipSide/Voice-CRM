@@ -1,0 +1,25 @@
+<div class="modal-backdrop" id="campaignSettingsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div><div class="modal-title">Настройки кампании</div><div class="modal-sub">Эти параметры читает очередь перед отправкой звонка звонилке</div></div>
+      <button class="btn modal-close" onclick="closeModal('campaignSettingsModal')" type="button">×</button>
+    </div>
+    <form id="campaignSettingsForm" onsubmit="event.preventDefault(); updateCampaignSettingsForm(this)">
+      <input type="hidden" name="campaign_id" />
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div><label class="form-label">Название</label><input name="name" required /></div>
+          <div><label class="form-label">Скрипт</label><select name="script_id"><option value="">Без скрипта</option>{% for s in scripts %}<option value="{{ s.id }}">{{ s.name }} · {{ s.version }}</option>{% endfor %}</select></div>
+          <div><label class="form-label">Попыток до закрытия</label><input name="max_attempts" type="number" min="1" max="20" /></div>
+          <div><label class="form-label">Одновременных звонков</label><input name="max_concurrent_calls" type="number" min="1" max="1000" /></div>
+          <div><label class="form-label">Звонков в час</label><input name="calls_per_hour" type="number" min="1" /></div>
+          <div><label class="form-label">Часовой пояс</label><input name="timezone" placeholder="Europe/Moscow" /></div>
+          <div><label class="form-label">Начало окна</label><input name="start_time" type="time" /></div>
+          <div><label class="form-label">Конец окна</label><input name="end_time" type="time" /></div>
+          <div class="full"><label class="form-label">Описание / цель</label><textarea name="description"></textarea></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn" type="button" onclick="closeModal('campaignSettingsModal')">Отмена</button><button class="btn btn-primary" type="submit">Сохранить</button></div>
+    </form>
+  </div>
+</div>

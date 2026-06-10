@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Настройки — Voice CRM{% endblock %}
+{% block page_title %}Настройки{% endblock %}
+{% block page_subtitle %}Операционные правила очереди и поведения worker'а{% endblock %}
+{% block content %}
+<div class="split">
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Рекомендуемые правила очереди</div></div>
+    <div class="form-row"><div><div class="form-label">Макс. звонков в час</div><div class="form-hint">ограничение кампании</div></div><input type="number" value="60"></div>
+    <div class="form-row"><div><div class="form-label">Одновременных звонков</div><div class="form-hint">сколько команд worker может выдать звонилке</div></div><input type="number" value="3"></div>
+    <div class="form-row"><div><div class="form-label">Недозвон</div><div class="form-hint">следующая попытка</div></div><input type="text" value="через 2 часа"></div>
+    <div class="form-row"><div><div class="form-label">Занято</div><div class="form-hint">быстрый retry</div></div><input type="text" value="через 15 минут"></div>
+    <div class="form-row"><div><div class="form-label">После отказа</div><div class="form-hint">тишина</div></div><input type="text" value="30 дней"></div>
+    <div class="form-row"><div><div class="form-label">Минимальная длительность</div><div class="form-hint">иначе short_call</div></div><input type="number" value="5"></div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Активные кампании</div></div>
+    <div class="feed">{% for c in campaigns %}<a class="feed-item" href="{{ base_path }}/campaigns/{{ c.id }}/control"><div class="feed-icon call">▶</div><div class="feed-body"><div class="feed-name">{{ c.name }}</div><div class="feed-detail">{{ c.max_concurrent_calls }} одновр. · {{ c.calls_per_hour }}/час · {{ c.start_time|time }}–{{ c.end_time|time }}</div></div><span class="badge {{ c.status|badge_class }}">{{ c.status|status_label }}</span></a>{% else %}<div class="empty">Нет кампаний</div>{% endfor %}</div>
+  </div>
+</div>
+<div class="panel" style="margin-top:16px"><div class="panel-header"><div class="panel-title">Что реально управляется через БД</div></div><div class="panel-body">В MVP глобальная страница настроек информационная. Рабочие значения, которые влияют на очередь, задаются в каждой кампании: <span class="badge badge-blue">max_attempts</span>, <span class="badge badge-blue">calls_per_hour</span>, <span class="badge badge-blue">max_concurrent_calls</span>, <span class="badge badge-blue">start_time/end_time</span>. Worker читает их перед отправкой задачи звонилке.</div></div>
+{% endblock %}

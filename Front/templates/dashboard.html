@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Дашборд — Voice CRM{% endblock %}
+{% block page_title %}Дашборд{% endblock %}
+{% block page_subtitle %}Живой контроль очереди, звонилки и горячих лидов{% endblock %}
+{% block top_actions %}
+<a class="btn" href="{{ base_path }}/queue">Очередь</a>
+<a class="btn btn-primary" href="{{ base_path }}/campaigns-page">+ Кампания</a>
+{% endblock %}
+{% block content %}
+{% if active_call %}
+<div class="active-call">
+  <div class="call-wave"><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div></div>
+  <div class="call-info">
+    <div class="call-name">{{ active_call.lead.company_name or active_call.lead.contact_name or active_call.phone }}</div>
+    <div class="call-detail">{{ active_call.objective|short(140) }} · {{ active_call.phone }}</div>
+  </div>
+  <span class="badge {{ active_call.status|badge_class }}">{{ active_call.status|status_label }}</span>
+  <button class="btn btn-danger" onclick="cancelTask({{ active_call.id }})">Остановить задачу</button>
+</div>
+{% endif %}
+
+<div class="metrics">
+  <div class="metric"><div class="metric-label">Звонков сегодня</div><div class="metric-value">{{ stats.calls_today }}</div><div class="metric-delta delta-up">Ответов: {{ stats.answered_today }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:74%"></div></div></div>
+  <div class="metric"><div class="metric-label">Дозвон</div><div class="metric-value">{{ stats.dial_rate }}<span style="font-size:16px;color:var(--text2)">%</span></div><div class="metric-delta">answered / total</div><div class="metric-bar"><div class="metric-bar-fill" style="width:{{ stats.dial_rate if stats.dial_rate <= 100 else 100 }}%;background:var(--amber)"></div></div></div>
+  <div class="metric"><div class="metric-label">Квалифицировано</div><div class="metric-value">{{ stats.qualified_today }}</div><div class="metric-delta delta-up">Горячих: {{ stats.hot_leads }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:45%;background:var(--blue)"></div></div></div>
+  <div class="metric"><div class="metric-label">В очереди</div><div class="metric-value">{{ stats.queue_count }}</div><div class="metric-delta">Активных кампаний: {{ stats.active_campaigns }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:55%;background:var(--purple)"></div></div></div>
+</div>
+
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Активность по часам</div><div class="panel-sub">Звонки / ответы</div></div>
+    <div class="chart-area">
+      {% for h in hourly %}
+      <div class="bar-group" title="{{ h.hour }}:00 — {{ h.calls }} звонков, {{ h.done }} ответов">
+        <div class="bar calls" style="height:{{ h.calls_h }}px"></div>
+        <div class="bar done" style="height:{{ h.done_h }}px"></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="chart-labels">{% for h in hourly %}<div class="chart-label">{{ h.hour }}</div>{% endfor %}</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Лента событий</div><span class="live-indicator"><span class="status-dot" style="margin:0"></span>Live</span></div>
+    <div class="feed">
+      {% if events %}
+        {% for e in events %}
+        <div class="feed-item">
+          <div class="feed-icon call">•</div>
+          <div class="feed-body"><div class="feed-name">{{ e.event_type|status_label }}</div><div class="feed-detail">{{ e.message or 'Событие кампании' }}</div><div class="feed-time mono">{{ e.created_at|dt }}</div></div>
+        </div>
+        {% endfor %}
+      {% else %}
+        {% for a in recent_attempts %}
+        <div class="feed-item">
+          <div class="feed-icon {% if a.status == 'answered' %}done{% elif a.status in ['no_answer','failed','rejected'] %}miss{% else %}call{% endif %}">{% if a.status == 'answered' %}✓{% elif a.status in ['no_answer','failed','rejected'] %}✗{% else %}↗{% endif %}</div>
+          <div class="feed-body"><div class="feed-name">{% if a.lead %}{{ a.lead.company_name or a.lead.contact_name or ('Лид #' ~ a.lead_id) }}{% else %}Звонок{% endif %}</div><div class="feed-detail">{{ a.status|status_label }} · {{ a.duration_sec or 0 }} сек</div><div class="feed-time mono">{{ a.created_at|dt }}</div></div>
+        </div>
+        {% else %}<div class="empty">Событий пока нет. Запусти кампанию или демо-данные.</div>{% endfor %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header"><div class="panel-title">Очередь на ближайшие звонки</div><a class="btn btn-sm" href="{{ base_path }}/queue">Открыть очередь</a></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Лид</th><th>Телефон</th><th>Цель</th><th>Статус</th><th>Попыток</th><th>Время</th><th>Действия</th></tr></thead>
+    <tbody>
+    {% for t in tasks %}
+    <tr>
+      <td><div class="row-title"><a href="{{ base_path }}/leads/{{ t.lead_id }}/card">{{ t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id) }}</a></div><div class="row-sub">{{ t.lead.region or 'Регион не указан' }}</div></td>
+      <td class="mono">{{ t.phone }}</td>
+      <td>{{ t.objective|short(90) }}</td>
+      <td><span class="badge {{ t.status|badge_class }}">{{ t.status|status_label }}</span></td>
+      <td class="mono">{{ t.attempt_count }}</td>
+      <td class="mono">{{ t.scheduled_at|dt }}</td>
+      <td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="rescheduleTask({{ t.id }})">Перенести</button></td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="empty">Очередь пустая</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="three-col">
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Кампании</div><a class="btn btn-sm" href="{{ base_path }}/campaigns-page">Все</a></div>
+    <div class="feed">
+      {% for c in campaigns %}<a class="feed-item" href="{{ base_path }}/campaigns/{{ c.id }}/control"><div class="feed-icon done">▶</div><div class="feed-body"><div class="feed-name">{{ c.name }}</div><div class="feed-detail"><span class="badge {{ c.status|badge_class }}">{{ c.status|status_label }}</span></div></div></a>{% else %}<div class="empty">Нет кампаний</div>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Номера</div><a class="btn btn-sm" href="{{ base_path }}/numbers-page">Управлять</a></div>
+    {% for n in numbers %}<div class="phone-row"><span class="badge {{ n.status|badge_class }}">{{ n.status }}</span><div class="phone-num mono">{{ n.phone }}</div><div class="health-bar"><div class="health-fill" style="width:{{ n.health_score }}%;background:var(--green)"></div></div><div class="row-sub">{{ n.calls_today }} зв.</div></div>{% else %}<div class="empty">Номера не добавлены</div>{% endfor %}
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Быстрые действия</div></div>
+    <div class="panel-body actions">
+      <a class="btn btn-primary" href="{{ base_path }}/campaigns-page">Создать кампанию</a>
+      <a class="btn" href="{{ base_path }}/leads-page">Добавить лида</a>
+      <a class="btn" href="{{ base_path }}/scripts-page">Скрипты</a>
+      <a class="btn btn-danger" href="{{ base_path }}/stop-list-page">Стоп-лист</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

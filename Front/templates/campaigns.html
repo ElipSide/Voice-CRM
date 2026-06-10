@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Кампании — Voice CRM{% endblock %}
+{% block page_title %}Кампании{% endblock %}
+{% block page_subtitle %}Создание, запуск, пауза и настройки кампаний обзвона{% endblock %}
+{% block top_actions %}
+<button class="btn btn-primary" onclick="openModal('createCampaignModal')">+ Новая кампания</button>
+<a class="btn" href="{{ base_path }}/queue">Очередь</a>
+{% endblock %}
+{% block content %}
+<div class="metrics">
+  <div class="metric"><div class="metric-label">Кампаний</div><div class="metric-value">{{ campaign_rows|length }}</div><div class="metric-delta">в системе</div></div>
+  <div class="metric"><div class="metric-label">Активных</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','active')|list|length }}</div><div class="metric-delta delta-up">идёт обзвон</div></div>
+  <div class="metric"><div class="metric-label">На паузе</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','paused')|list|length }}</div><div class="metric-delta">можно продолжить</div></div>
+  <div class="metric"><div class="metric-label">Черновиков</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','draft')|list|length }}</div><div class="metric-delta">нужен запуск</div></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header"><div class="panel-title">Список кампаний</div><div class="panel-sub">{{ campaign_rows|length }} всего</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Кампания</th><th>Статус</th><th>Лиды</th><th>Задачи</th><th>Готово</th><th>Лимиты</th><th>Окно</th><th>Действия</th></tr></thead>
+    <tbody>
+    {% for row in campaign_rows %}{% set c = row.item %}
+    <tr>
+      <td class="mono">{{ c.id }}</td>
+      <td><div class="row-title"><a href="{{ base_path }}/campaigns/{{ c.id }}/control">{{ c.name }}</a></div><div class="row-sub">{{ c.description|short(100) }}</div></td>
+      <td><span class="badge {{ c.status|badge_class }}">{{ c.status|status_label }}</span></td>
+      <td class="mono">{{ row.leads }}</td>
+      <td class="mono">{{ row.tasks }}</td>
+      <td class="mono">{{ row.done }}</td>
+      <td><div class="row-sub">{{ c.max_concurrent_calls }} одновр.</div><div class="row-sub">{{ c.calls_per_hour }}/час · {{ c.max_attempts }} попыток</div></td>
+      <td><div class="row-sub mono">{{ c.start_time|time }}–{{ c.end_time|time }}</div><div class="row-sub">{{ c.timezone }}</div></td>
+      <td class="actions">
+        <a class="btn btn-sm btn-blue" href="{{ base_path }}/campaigns/{{ c.id }}/control">Пульт</a>
+        <button class="btn btn-sm" onclick="openCampaignSettingsFromButton(this)" data-id="{{ c.id }}" data-name="{{ c.name|e }}" data-description="{{ (c.description or '')|e }}" data-script-id="{{ c.script_id or '' }}" data-max-attempts="{{ c.max_attempts }}" data-max-concurrent-calls="{{ c.max_concurrent_calls }}" data-calls-per-hour="{{ c.calls_per_hour }}" data-timezone="{{ c.timezone }}" data-start-time="{{ c.start_time|time }}" data-end-time="{{ c.end_time|time }}">Настройки</button>
+        <button class="btn btn-sm btn-primary" onclick="startCampaign({{ c.id }})">Старт</button>
+        <button class="btn btn-sm" onclick="pauseCampaign({{ c.id }})">Пауза</button>
+        <button class="btn btn-sm" onclick="resumeCampaign({{ c.id }})">Продолжить</button>
+        <button class="btn btn-sm btn-danger" onclick="stopCampaign({{ c.id }})">Стоп</button>
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="9" class="empty">Кампаний пока нет</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="modal-backdrop" id="createCampaignModal">
+  <div class="modal">
+    <div class="modal-header"><div><div class="modal-title">Новая кампания</div><div class="modal-sub">Здесь задаются все настройки, которые влияют на очередь worker'а</div></div><button class="btn modal-close" onclick="closeModal('createCampaignModal')" type="button">×</button></div>
+    <form onsubmit="event.preventDefault(); createCampaignFromModal(this)">
+      <div class="modal-body"><div class="modal-grid">
+        <div><label class="form-label">Название</label><input name="name" placeholder="Продажа оборудования" required /></div>
+        <div><label class="form-label">Скрипт</label><select name="script_id"><option value="">Без скрипта</option>{% for s in scripts %}<option value="{{ s.id }}">{{ s.name }} · {{ s.version }}</option>{% endfor %}</select></div>
+        <div><label class="form-label">Попыток</label><input name="max_attempts" type="number" value="5" min="1" max="20" /></div>
+        <div><label class="form-label">Одновременных звонков</label><input name="max_concurrent_calls" type="number" value="3" min="1" max="1000" /></div>
+        <div><label class="form-label">Звонков в час</label><input name="calls_per_hour" type="number" value="60" min="1" /></div>
+        <div><label class="form-label">Часовой пояс</label><input name="timezone" value="Europe/Moscow" /></div>
+        <div><label class="form-label">Начало окна</label><input name="start_time" type="time" value="09:00" /></div>
+        <div><label class="form-label">Конец окна</label><input name="end_time" type="time" value="18:00" /></div>
+        <div class="full"><label class="form-label">Описание / цель</label><textarea name="description" placeholder="Что продаём, кому звоним, критерии хорошего лида"></textarea></div>
+      </div></div>
+      <div class="modal-footer"><button class="btn" type="button" onclick="closeModal('createCampaignModal')">Отмена</button><button class="btn btn-primary" type="submit">Создать</button></div>
+    </form>
+  </div>
+</div>
+
+{% include "partials_campaign_settings_modal.html" %}
+{% endblock %}

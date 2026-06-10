@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Лид #{{ lead.id }} — Voice CRM{% endblock %}
+{% block page_title %}{{ lead.company_name or lead.contact_name or ('Лид #' ~ lead.id) }}{% endblock %}
+{% block page_subtitle %}Карточка лида, звонки, записи, транскрипты и результат квалификации{% endblock %}
+{% block top_actions %}
+<a class="btn" href="{{ base_path }}/leads-page">← Лиды</a>
+<button class="btn btn-danger" onclick="addPhoneToStopList('{{ lead.phone }}', {{ lead.id }})">В стоп-лист</button>
+{% if tasks %}<button class="btn btn-primary" onclick="runTaskNow({{ tasks[0].id }})">Позвонить сейчас</button>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="metrics">
+  <div class="metric"><div class="metric-label">Статус</div><div class="metric-value" style="font-size:18px"><span class="badge {{ lead.status|badge_class }}">{{ lead.status|status_label }}</span></div><div class="metric-delta">лид</div></div>
+  <div class="metric"><div class="metric-label">Попыток</div><div class="metric-value">{{ real_attempts_count }}</div><div class="metric-delta">закреплено за лидом</div></div>
+  <div class="metric"><div class="metric-label">Следующий звонок</div><div class="metric-value" style="font-size:16px">{{ next_call_at|dt }}</div><div class="metric-delta">из расписания</div></div>
+  <div class="metric"><div class="metric-label">Приоритет</div><div class="metric-value" style="font-size:18px"><span class="badge {{ lead.priority|badge_class }}">{{ lead.priority|status_label }}</span></div><div class="metric-delta">очередь</div></div>
+</div>
+
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header">
+    <div class="panel-title">Статистика лида</div>
+    <div class="panel-sub">Считается по всем звонкам лида, даже если задача очереди удалена</div>
+  </div>
+  <div class="metrics compact-metrics">
+    <div class="metric"><div class="metric-label">Всего звонков</div><div class="metric-value">{{ lead_stats.total or 0 }}</div><div class="metric-delta">call_attempts.lead_id</div></div>
+    <div class="metric"><div class="metric-label">Ответил</div><div class="metric-value">{{ lead_stats.answered or 0 }}</div><div class="metric-delta">answered</div></div>
+    <div class="metric"><div class="metric-label">Не ответил</div><div class="metric-value">{{ lead_stats.no_answer or 0 }}</div><div class="metric-delta">no_answer</div></div>
+    <div class="metric"><div class="metric-label">Занято / ошибки</div><div class="metric-value">{{ (lead_stats.busy or 0) + (lead_stats.failed or 0) }}</div><div class="metric-delta">busy + failed</div></div>
+  </div>
+  <div class="panel-body">
+    <div class="kv">
+      <div class="k">Последний статус</div><div class="v"><span class="badge {{ lead.last_call_status|badge_class }}">{{ lead.last_call_status|status_label }}</span></div>
+      <div class="k">Последняя длительность</div><div class="v mono">{{ lead.last_call_duration_sec or '—' }} сек.</div>
+      <div class="k">Суммарная длительность</div><div class="v mono">{{ lead.total_call_duration_sec or lead_stats.duration_sec or 0 }} сек.</div>
+      <div class="k">Последний результат</div><div class="v">{{ lead.last_result_at|dt }}</div>
+    </div>
+  </div>
+</div>
+
+{% if lead.last_dialog_text or lead.last_dialog_chat_json %}
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header">
+    <div class="panel-title">Последний диалог лида</div>
+    <div class="panel-sub">Хранится непосредственно в карточке лида</div>
+  </div>
+  {% if lead.last_dialog_chat_json %}
+  <div class="chat-box">
+    {% for m in lead.last_dialog_chat_json %}
+    <div class="chat-message {{ m.role|default('') }}">
+      <div class="chat-role">{{ 'Ассистент' if m.role == 'assistant' else ('Клиент' if m.role == 'user' else (m.role or 'Сообщение')) }}</div>
+      <div class="chat-content">{{ m.content }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% elif lead.last_dialog_text %}
+  <pre class="transcript-pre">{{ lead.last_dialog_text }}</pre>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="split" style="margin-bottom:16px">
+  <div class="panel"><div class="panel-header"><div class="panel-title">Данные лида</div></div><div class="panel-body"><div class="kv">
+    <div class="k">Компания</div><div class="v">{{ lead.company_name or '—' }}</div>
+    <div class="k">Контакт</div><div class="v">{{ lead.contact_name or '—' }}</div>
+    <div class="k">Телефон</div><div class="v mono">{{ lead.phone }}</div>
+    <div class="k">Регион</div><div class="v">{{ lead.region or '—' }}</div>
+    <div class="k">Часовой пояс</div><div class="v">{{ lead.timezone or '—' }}</div>
+    <div class="k">Оборудование</div><div class="v">{{ lead.equipment_interest or '—' }}</div>
+    <div class="k">Источник</div><div class="v">{{ lead.source or '—' }}</div>
+    <div class="k">Создан</div><div class="v">{{ lead.created_at|dt }}</div>
+  </div></div></div>
+  <div class="panel"><div class="panel-header"><div class="panel-title">Результаты квалификации</div></div>
+    <div class="feed">
+    {% for r in results %}<div class="feed-item"><div class="feed-icon done">✓</div><div class="feed-body"><div class="feed-name">{{ r.interest_level or 'result' }} · {{ r.equipment_type or lead.equipment_interest or 'оборудование' }}</div><div class="feed-detail">{{ r.ai_summary|short(180) }}</div><div class="feed-time mono">{{ r.created_at|dt }} · score {{ r.qualification_score or '—' }}</div></div></div>{% else %}<div class="empty">Пока нет результата разговора</div>{% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-bottom:16px"><div class="panel-header"><div class="panel-title">Задачи на звонок</div></div>
+  <div class="table-wrap"><table><thead><tr><th>ID</th><th>Цель</th><th>Статус</th><th>Попыток</th><th>Время</th><th>Действия</th></tr></thead><tbody>{% for t in tasks %}<tr><td class="mono">{{ t.id }}</td><td>{{ t.objective|short(130) }}</td><td><span class="badge {{ t.status|badge_class }}">{{ t.status|status_label }}</span></td><td class="mono">{{ t.attempt_count }}</td><td class="mono">{{ t.scheduled_at|dt }}</td><td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="openRescheduleTaskModal(this)" data-task-id="{{ t.id }}" data-scheduled-at="{{ t.scheduled_at|dt_local }}" data-task-label="{{ (lead.company_name or lead.contact_name or ('Лид #' ~ lead.id))|e }}">Перенести</button><button class="btn btn-sm btn-danger" onclick="cancelTask({{ t.id }})">Отмена</button></td></tr>{% else %}<tr><td colspan="6" class="empty">Нет задач</td></tr>{% endfor %}</tbody></table></div>
+</div>
+
+<div class="panel" style="margin-bottom:16px"><div class="panel-header"><div class="panel-title">История звонков и записи</div></div>
+  <div class="table-wrap"><table><thead><tr><th>ID</th><th>Call ID</th><th>Статус</th><th>Длит.</th><th>Запись</th><th>Транскрипт</th><th>Дата</th></tr></thead><tbody>{% for a in attempts %}<tr><td class="mono">{{ a.id }}</td><td class="mono">{{ a.dialer_call_id or '—' }}</td><td><span class="badge {{ a.status|badge_class }}">{{ a.status|status_label }}</span></td><td class="mono">{{ a.duration_sec or '—' }}</td><td>{% if a.recording_url %}<a class="btn btn-sm" target="_blank" href="{{ a.recording_url }}">Открыть</a>{% else %}—{% endif %}</td><td>{{ a.transcript_text|short(160) }}</td><td class="mono">{{ a.created_at|dt }}</td></tr>{% else %}<tr><td colspan="7" class="empty">Звонков нет</td></tr>{% endfor %}</tbody></table></div>
+</div>
+
+<div class="panel"><div class="panel-header"><div class="panel-title">Диалоги</div><div class="panel-sub">Текстовая расшифровка из поля chat/text</div></div>
+  <div class="dialog-list">
+  {% for a in attempts %}
+    {% set chat = a.chat_json or (a.raw_payload.chat if a.raw_payload and a.raw_payload.chat is defined else none) %}
+    {% if chat or a.transcript_text %}
+    <div class="dialog-card">
+      <div class="dialog-head"><span class="badge {{ a.status|badge_class }}">{{ a.status|status_label }}</span><span class="mono">{{ a.created_at|dt }}</span><span class="mono">Call ID: {{ a.dialer_call_id or '—' }}</span></div>
+      {% if a.prompt_snapshot_text %}
+      <details class="prompt-details"><summary>Промпт звонка</summary><pre class="transcript-pre">{{ a.prompt_snapshot_text }}</pre></details>
+      {% endif %}
+      {% if chat %}
+      <div class="chat-box">
+        {% for m in chat %}
+        <div class="chat-message {{ m.role|default('') }}">
+          <div class="chat-role">{{ 'Ассистент' if m.role == 'assistant' else ('Клиент' if m.role == 'user' else (m.role or 'Сообщение')) }}</div>
+          <div class="chat-content">{{ m.content }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% elif a.transcript_text %}
+      <pre class="transcript-pre">{{ a.transcript_text }}</pre>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% else %}
+    <div class="empty">Диалогов пока нет</div>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}

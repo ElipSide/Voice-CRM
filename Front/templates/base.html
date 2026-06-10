@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Voice CRM{% endblock %}</title>
+  <link rel="stylesheet" href="{{ base_path }}/static/css/app.css" />
+  <script>window.CRM_BASE_PATH = "{{ base_path }}";</script>
+  <script src="{{ base_path }}/static/js/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-mark">
+        <div class="logo-icon">☎</div>
+        <div>
+          <div class="logo-name">Voice CRM</div>
+          <div class="logo-sub">AI call control</div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-group">
+        <div class="nav-label">Главное</div>
+        <a class="nav-item {% if active == 'dashboard' %}active{% endif %}" data-nav="dashboard" href="{{ base_path }}/"><span class="nav-icon">▦</span>Дашборд</a>
+        <a class="nav-item {% if active == 'companies' %}active{% endif %}" data-nav="companies" href="{{ base_path }}/companies-page"><span class="nav-icon">▣</span>Компании</a>
+        <a class="nav-item {% if active == 'campaigns' %}active{% endif %}" data-nav="campaigns" href="{{ base_path }}/campaigns-page"><span class="nav-icon">▶</span>Кампании</a>
+        <a class="nav-item {% if active == 'queue' %}active{% endif %}" data-nav="queue" href="{{ base_path }}/queue"><span class="nav-icon">☷</span>Очередь{% if nav_queue_count is defined %}<span class="nav-badge">{{ nav_queue_count }}</span>{% endif %}</a>
+        <a class="nav-item {% if active == 'leads' %}active{% endif %}" data-nav="leads" href="{{ base_path }}/leads-page"><span class="nav-icon">◎</span>Лиды{% if nav_hot_count is defined and nav_hot_count %}<span class="nav-badge green">{{ nav_hot_count }}</span>{% endif %}</a>
+        <a class="nav-item {% if active == 'calls' %}active{% endif %}" data-nav="calls" href="{{ base_path }}/calls-page"><span class="nav-icon">↗</span>Звонки</a>
+        <a class="nav-item {% if active == 'docs' %}active{% endif %}" data-nav="docs" href="{{ base_path }}/docs-page"><span class="nav-icon">?</span>Документация</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Управление</div>
+        <a class="nav-item {% if active == 'numbers' %}active{% endif %}" data-nav="numbers" href="{{ base_path }}/numbers-page"><span class="nav-icon">#</span>Номера</a>
+        <a class="nav-item {% if active == 'scripts' %}active{% endif %}" data-nav="scripts" href="{{ base_path }}/scripts-page"><span class="nav-icon">✎</span>Скрипты</a>
+        <a class="nav-item {% if active == 'prompts' %}active{% endif %}" data-nav="prompts" href="{{ base_path }}/prompts-page"><span class="nav-icon">❝</span>Промпты</a>
+        <a class="nav-item {% if active == 'stop' %}active{% endif %}" data-nav="stop-list" href="{{ base_path }}/stop-list-page"><span class="nav-icon">⊘</span>Стоп-лист</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Разработка</div>
+        <a class="nav-item" href="{{ base_path }}/admin"><span class="nav-icon">◇</span>Демо HTML</a>
+        <a class="nav-item" href="{{ base_path }}/docs"><span class="nav-icon">{}</span>API Docs</a>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>
+      <span class="status-text">CRM активна · Redis/Celery<br><a class="sidebar-link logout-link" href="{{ base_path }}/logout">Выйти</a></span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title">{% block page_title %}Voice CRM{% endblock %}</div>
+        <div class="topbar-sub">{% block page_subtitle %}Управление очередями, запуском звонков и результатами{% endblock %}</div>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-actions">
+        <span class="live-indicator"><span class="status-dot" style="margin:0"></span>Live</span>
+        {% block top_actions %}{% endblock %}
+      </div>
+    </div>
+
+    <section class="content">
+      {% block content %}{% endblock %}
+    </section>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="rescheduleTaskModal" data-default-slot="{{ next_slot|default(min_datetime_local) }}">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">Перенести звонок</div>
+        <div class="modal-sub">Выбери новое время запуска задачи и сохрани изменения.</div>
+      </div>
+      <button class="btn modal-close" onclick="closeModal('rescheduleTaskModal')" type="button">×</button>
+    </div>
+    <form id="rescheduleTaskForm" onsubmit="event.preventDefault(); submitRescheduleModal(this)">
+      <input type="hidden" name="task_id" />
+      <div class="modal-body">
+        <div class="field full">
+          <div class="field-header"><label class="form-label">Задача</label></div>
+          <div class="info-chip"><span class="mono" data-reschedule-task-label>—</span></div>
+        </div>
+        <div class="field full">
+          <div class="field-header with-action">
+            <label class="form-label">Новое время</label>
+            <button class="field-action" type="button" onclick="fillRescheduleDefault(true)">Авто +5 мин</button>
+          </div>
+          <input name="scheduled_at" type="datetime-local" required min="{{ min_datetime_local }}" />
+          <div class="field-hint">Можно указать точное время либо быстро подставить следующий свободный слот. Часовой пояс: {{ timezone_label }}.</div>
+        </div>
+        <div class="quick-actions">
+          <button class="btn btn-sm" type="button" onclick="shiftRescheduleMinutes(5)">+5 мин</button>
+          <button class="btn btn-sm" type="button" onclick="shiftRescheduleMinutes(15)">+15 мин</button>
+          <button class="btn btn-sm" type="button" onclick="shiftRescheduleMinutes(30)">+30 мин</button>
+          <button class="btn btn-sm" type="button" onclick="shiftRescheduleToTomorrowHour(10)">Завтра 10:00</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" type="button" onclick="closeModal('rescheduleTaskModal')">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast"></div>
+</body>
+</html>

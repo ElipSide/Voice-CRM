@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}Документация — Voice CRM{% endblock %}
+{% block page_title %}Документация{% endblock %}
+{% block page_subtitle %}Полное описание системы: архитектура, жизненный цикл звонка, промпты, API и интеграция со звонилкой{% endblock %}
+{% block top_actions %}
+<a class="btn btn-primary" href="{{ base_path }}/docs" target="_blank">Swagger UI</a>
+<a class="btn" href="{{ base_path }}/redoc" target="_blank">ReDoc</a>
+<a class="btn" href="{{ base_path }}/openapi.json" target="_blank">OpenAPI JSON</a>
+{% endblock %}
+{% block content %}
+
+<div class="panel">
+  <div class="panel-header"><div class="panel-title">Содержание</div><div class="panel-sub">Навигация по документации</div></div>
+  <div class="settings-note">
+    <div><a href="#overview">1. Обзор системы</a> · <a href="#architecture">2. Архитектура и компоненты</a> · <a href="#lifecycle">3. Жизненный цикл звонка</a></div>
+    <div><a href="#prompts">4. Промпты звонков</a> · <a href="#dialer">5. Интеграция со звонилкой</a> · <a href="#api">6. Справочник API</a></div>
+    <div><a href="#statuses">7. Статусы</a> · <a href="#retry">8. Повторные звонки</a> · <a href="#auth">9. Авторизация</a> · <a href="#deploy">10. Развёртывание</a></div>
+  </div>
+</div>
+
+<!-- 1. OVERVIEW -->
+<div class="panel" id="overview">
+  <div class="panel-header"><div class="panel-title">1. Обзор системы</div></div>
+  <div class="settings-note">
+    <div>Voice CRM — система управления исходящими AI-обзвонами. CRM хранит компании, лиды, кампании и скрипты, формирует очередь звонков, отдаёт команды внешнему сервису звонилки (voice bot) и принимает от него результаты разговоров.</div>
+    <div class="settings-note-title" style="margin-top:10px">Ключевые сущности</div>
+    <div><b>Кампания</b> (<code>campaigns</code>) — набор лидов, скрипт, лимиты и расписание обзвона.</div>
+    <div><b>Скрипт</b> (<code>scripts</code>) — шаблон промпта/сценария звонка (<code>prompt_text</code>).</div>
+    <div><b>Лид</b> (<code>leads</code>) — контрагент с телефоном, статусом, регионом и историей звонков.</div>
+    <div><b>Задача звонка</b> (<code>call_tasks</code>) — единица очереди: кого и когда звонить, со снапшотом промпта.</div>
+    <div><b>Попытка</b> (<code>call_attempts</code>) — конкретный набранный звонок: статус, длительность, запись, транскрипт, chat.</div>
+    <div><b>Результат</b> (<code>call_results</code>) — квалификация: интерес, бюджет, сроки, ЛПР, summary.</div>
+  </div>
+</div>
+
+<!-- 2. ARCHITECTURE -->
+<div class="panel" id="architecture">
+  <div class="panel-header"><div class="panel-title">2. Архитектура и компоненты</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Компонент</th><th>Технология</th><th>Назначение</th></tr></thead>
+    <tbody>
+      <tr><td>Web/API</td><td>FastAPI + Jinja2</td><td>HTML-страницы CRM и REST API</td></tr>
+      <tr><td>Очередь задач</td><td>Celery + Redis</td><td>Отправка звонков, периодические задачи, повторы</td></tr>
+      <tr><td>База данных</td><td>SQLAlchemy (SQLite/PostgreSQL)</td><td>Кампании, лиды, задачи, попытки, результаты</td></tr>
+      <tr><td>Источник компаний</td><td>External PostgreSQL <code>public.declarers</code></td><td>Поиск и подстановка контрагентов</td></tr>
+      <tr><td>Звонилка</td><td>Внешний voice bot HTTP</td><td>Набор номера, диалог, передача результата</td></tr>
+      <tr><td>Reverse proxy</td><td>nginx</td><td>Публикация под префиксом <code>/crm_call/</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="settings-note">
+    <div class="settings-note-title">Структура кода</div>
+    <div><code>routers/</code> — HTTP-эндпоинты (pages, dialer, call_tasks, prompts …).</div>
+    <div><code>services/</code> — бизнес-логика (dialer_service, prompt_service, result_service …).</div>
+    <div><code>tasks/</code> — Celery-задачи (отправка, повторы, периодические).</div>
+    <div><code>db/models.py</code> — модели БД. <code>schemas/</code> — Pydantic-схемы.</div>
+    <div><code>Front/templates/</code> и <code>Front/static/</code> — интерфейс.</div>
+  </div>
+</div>
+
+<!-- 3. LIFECYCLE -->
+<div class="panel" id="lifecycle">
+  <div class="panel-header"><div class="panel-title">3. Жизненный цикл звонка</div></div>
+  <pre class="transcript-pre">1. Лид и задача
+   CRM создаёт call_task в очереди (status: created/scheduled).
+
+2. Подготовка промпта
+   Worker строит промпт из скрипта кампании + контекста лида
+   и сохраняет точный снапшот в call_tasks.prompt_snapshot_text.
+
+3. Проверка звонилки
+   GET {DIALER}/routing/icall/status — свободна ли линия.
+
+4. Старт звонка
+   POST {DIALER}/routing/voice_bot/start_call
+   { "phone": "...", "prompt_id": "...", "prompt_url": "..." }
+   Ответ: { "status": "calling", "uuid": "<call_id>" }.
+
+5. Запрос промпта ботом
+   GET /api/dialer/prompts/{task_id}  -> CRM отдаёт текст,
+   проставляет call_tasks.prompt_requested_at.
+
+6. Финальный результат
+   POST /api/dialer/conversation-result
+   CRM сохраняет статус, длительность, chat, транскрипт,
+   создаёт call_attempt и call_result.
+
+7. Повтор при необходимости
+   Если статус no_answer/busy/failed — планируется retry
+   по правилам из настроек повторных звонков.</pre>
+</div>
+
+<!-- 4. PROMPTS -->
+<div class="panel" id="prompts">
+  <div class="panel-header"><div class="panel-title">4. Промпты звонков</div><div class="panel-sub">Как получить список всех промптов, использованных в запросах</div></div>
+  <div class="settings-note">
+    <div class="settings-note-title">Где хранятся промпты</div>
+    <div><code>scripts.prompt_text</code> — исходные шаблоны сценариев (страница «Скрипты»).</div>
+    <div><code>call_tasks.prompt_snapshot_text</code> — точный текст промпта, построенный для конкретного звонка.</div>
+    <div><code>call_tasks.prompt_requested_at</code> — момент, когда звонилка реально запросила промпт.</div>
+    <div><code>call_attempts.prompt_snapshot_text</code> — промпт, зафиксированный на конкретной попытке.</div>
+  </div>
+  <div class="settings-note">
+    <div class="settings-note-title">Как собрать список всех использованных промптов</div>
+    <div>Веб: страница <a href="{{ base_path }}/prompts-page"><b>Промпты</b></a> — таблица всех снапшотов с фильтрами по кампании, источнику, факту запроса ботом и поиском по тексту.</div>
+    <div>API: <code>GET {{ base_path }}/api/prompts</code> — все снапшоты; <code>?requested_only=true</code> — только реально отданные звонилке.</div>
+    <div>Уникальные тексты: <code>GET {{ base_path }}/api/prompts/unique</code> — дедупликация с количеством использований.</div>
+  </div>
+  <div class="settings-note">
+    <div class="settings-note-title">Приоритет построения промпта</div>
+    <div>1) <code>prompt_text</code> активного скрипта кампании → 2) <code>objective</code> задачи → 3) <code>DIALER_DEFAULT_PROMPT</code> из .env. К промпту добавляется блок «Контекст CRM» (компания, контакт, регион, оборудование).</div>
+  </div>
+  <pre class="transcript-pre">GET {{ base_path }}/api/prompts?source=task&requested_only=true&q=оборудование
+
+{
+  "ok": true,
+  "source": "task",
+  "total": 128,
+  "count": 50,
+  "items": [
+    {
+      "source": "task",
+      "task_id": 123,
+      "campaign_id": 4,
+      "lead_id": 77,
+      "lead_title": "ООО Ромашка",
+      "phone": "79130900490",
+      "status": "completed",
+      "requested_by_dialer": true,
+      "prompt_requested_at": "2026-06-10T09:14:00",
+      "prompt_length": 842,
+      "prompt": "Текст сценария звонка ..."
+    }
+  ]
+}</pre>
+</div>
+
+<!-- 5. DIALER -->
+<div class="panel" id="dialer">
+  <div class="panel-header"><div class="panel-title">5. Интеграция со звонилкой</div></div>
+  <div class="settings-note">
+    <div class="settings-note-title">Публичные endpoint-ы (без браузерной авторизации)</div>
+    <div><code>GET /api/dialer/prompts/{prompt_id}</code> — получить промпт по ID задачи.</div>
+    <div><code>POST /api/dialer/conversation-result</code> — передать финальный результат звонка.</div>
+    <div><code>POST /api/dialer/result</code> — alias финального результата.</div>
+    <div><code>POST /api/dialer/webhook</code> — приём webhook-результата.</div>
+  </div>
+  <div class="settings-note">
+    <div class="settings-note-title">Настройки .env</div>
+    <div><code>DIALER_BASE_URL</code>, <code>DIALER_START_CALL_PATH</code>, <code>DIALER_PROMPT_FIELD</code></div>
+    <div><code>DIALER_SEND_PROMPT_TEXT</code> — слать текст промпта (true) или только prompt_id/url (false).</div>
+    <div><code>DIALER_STATUS_PATH</code>, <code>DIALER_FREE_STATUSES</code>, <code>DIALER_BUSY_STATUSES</code></div>
+  </div>
+  <pre class="transcript-pre">POST /api/dialer/conversation-result
+
+{
+  "phone": "+79130900490",
+  "uuid": "call-id",
+  "status": "answered",
+  "time_call": 62.53,
+  "chat": [
+    {"role": "assistant", "content": "Здравствуйте..."},
+    {"role": "user", "content": "Добрый день."}
+  ]
+}</pre>
+</div>
+
+<!-- 6. API REFERENCE -->
+<div class="panel" id="api">
+  <div class="panel-header"><div class="panel-title">6. Справочник API</div><div class="panel-sub">Базовый префикс: <code>{{ base_path }}/api</code></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts</code></td><td>Промпты, использованные в запросах (фильтры source/campaign_id/requested_only/q)</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/unique</code></td><td>Уникальные тексты промптов с количеством использований</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/stats</code></td><td>Сводные счётчики по промптам</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/{task_id}</code></td><td>Полный промпт одной задачи</td></tr>
+      <tr><td><span class="badge badge-blue">GET</span></td><td><code>/scripts</code></td><td>Список шаблонов скриптов</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/scripts</code></td><td>Создать скрипт/промпт</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/add-to-queue</code></td><td>Добавить звонок в очередь</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/run-now</code></td><td>Запустить задачу сейчас</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/reschedule</code></td><td>Перенести задачу</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/cancel</code></td><td>Отменить задачу</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/campaigns</code></td><td>Список кампаний</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/campaigns/{id}/start|pause|resume|stop</code></td><td>Управление кампанией</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/leads</code></td><td>Список лидов</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/call-attempts</code></td><td>Попытки звонков</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/call-results</code></td><td>Результаты квалификации</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/declarers/search?q=...</code></td><td>Поиск компаний</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/dashboard</code></td><td>Агрегированная статистика</td></tr>
+      <tr><td><span class="badge badge-green">GET</span></td><td><code>/dialer/prompts/{id}</code></td><td>Публичный: отдать промпт звонилке</td></tr>
+      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/dialer/conversation-result</code></td><td>Публичный: финальный результат</td></tr>
+    </tbody>
+  </table></div>
+  <div class="settings-note"><div>Полный интерактивный справочник со схемами запросов и ответов — в <a href="{{ base_path }}/docs" target="_blank">Swagger UI</a> и <a href="{{ base_path }}/redoc" target="_blank">ReDoc</a>.</div></div>
+</div>
+
+<!-- 7. STATUSES -->
+<div class="panel" id="statuses">
+  <div class="panel-header"><div class="panel-title">7. Статусы</div></div>
+  <div class="settings-note"><div class="settings-note-title">Статусы звонка (от звонилки)</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Статус</th><th>Описание</th><th>Действие CRM</th></tr></thead>
+    <tbody>
+      <tr><td><code>answered</code></td><td>Клиент ответил</td><td>Завершить задачу, сохранить chat/транскрипт</td></tr>
+      <tr><td><code>no_answer</code></td><td>Не взял трубку</td><td>Повтор по настройкам</td></tr>
+      <tr><td><code>busy</code></td><td>Занято</td><td>Повтор по настройкам</td></tr>
+      <tr><td><code>failed</code></td><td>Техническая ошибка</td><td>Повтор по настройкам</td></tr>
+      <tr><td><code>voicemail</code></td><td>Автоответчик</td><td>Повтор по настройкам</td></tr>
+      <tr><td><code>rejected</code></td><td>Сбросил</td><td>Повтор / закрытие по правилам</td></tr>
+      <tr><td><code>do_not_call</code></td><td>Просьба не звонить</td><td>Добавить в стоп-лист</td></tr>
+    </tbody>
+  </table></div>
+  <div class="settings-note">
+    <div class="settings-note-title">Статусы задачи (call_tasks)</div>
+    <div><code>created → scheduled → queued → dispatching → sent_to_dialer → calling → completed</code>; ветки: <code>retry_scheduled</code>, <code>failed</code>, <code>cancelled</code>, <code>paused</code>, <code>expired</code>.</div>
+    <div class="settings-note-title" style="margin-top:8px">Статусы лида (leads)</div>
+    <div><code>new, queued, in_progress, interested, hot, not_interested, callback_requested, do_not_call, dead, transferred_to_manager, invalid</code>.</div>
+  </div>
+</div>
+
+<!-- 8. RETRY -->
+<div class="panel" id="retry">
+  <div class="panel-header"><div class="panel-title">8. Повторные звонки</div></div>
+  <div class="settings-note">
+    <div>Правила повторов задаются по каждому статусу (<code>no_answer</code>, <code>busy</code>, <code>failed</code>, <code>voicemail</code>, <code>rejected</code>, <code>short_call</code>): включён/выключен и через сколько минут перезвонить. Есть общий лимит <code>max_attempts</code>.</div>
+    <div><code>GET {{ base_path }}/api/retry-settings</code> — текущие правила, <code>PUT</code> — обновить. Настраивается также в интерфейсе очереди.</div>
+  </div>
+</div>
+
+<!-- 9. AUTH -->
+<div class="panel" id="auth">
+  <div class="panel-header"><div class="panel-title">9. Авторизация</div></div>
+  <div class="settings-note">
+    <div>HTML-страницы и пользовательские API защищены cookie-сессией после входа через <code>/login</code> (подписанный HMAC-токен).</div>
+    <div>Публичные endpoint-ы звонилки (<code>/api/dialer/prompts/</code>, <code>/api/dialer/conversation-result</code>, <code>/api/dialer/result</code>, <code>/api/dialer/webhook</code>) открыты без браузерной сессии — их вызывает внешний сервис.</div>
+    <div>Неавторизованный запрос к <code>/api/*</code> возвращает <code>401 {"ok": false, "error": "auth_required"}</code>; к странице — редирект на <code>/login</code>.</div>
+  </div>
+</div>
+
+<!-- 10. DEPLOY -->
+<div class="panel" id="deploy">
+  <div class="panel-header"><div class="panel-title">10. Развёртывание</div></div>
+  <div class="settings-note">
+    <div>Приложение работает как напрямую на порту (например <code>:8750</code>), так и за nginx под префиксом <code>/crm_call/</code> — <code>RootPathPrefixMiddleware</code> снимает префикс перед роутингом, статика доступна по обоим путям.</div>
+    <div>Компоненты запуска: <code>uvicorn</code> (web), <code>celery worker</code> (задачи), <code>celery beat</code> (расписание), <code>redis</code> (брокер). См. <code>docker-compose.yml</code> и <code>Dockerfile</code>.</div>
+    <div>Схема БД создаётся на старте (<code>Base.metadata.create_all</code>); <code>init_db.py</code> добавляет недостающие колонки (в т.ч. для промптов и диалогов).</div>
+  </div>
+</div>
+{% endblock %}

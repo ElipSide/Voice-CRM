@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Агропоиск — Голосовая CRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0e0f11;
+  --bg2: #151618;
+  --bg3: #1c1e21;
+  --bg4: #242628;
+  --border: #2a2d31;
+  --border2: #363a3f;
+  --text: #e8eaed;
+  --text2: #9aa0a8;
+  --text3: #5f6368;
+  --green: #34a853;
+  --green-dim: #1a3a24;
+  --green-text: #6fcf8e;
+  --amber: #fbbc04;
+  --amber-dim: #3a2e00;
+  --amber-text: #fdd663;
+  --red: #ea4335;
+  --red-dim: #3a1a18;
+  --red-text: #f28b82;
+  --blue: #4285f4;
+  --blue-dim: #1a2a4a;
+  --blue-text: #8ab4f8;
+  --purple: #9c6fda;
+  --purple-dim: #2a1f3d;
+  --purple-text: #c58af9;
+  --accent: #34a853;
+  --r: 6px;
+  --r2: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Geologica', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+/* Layout */
+.shell { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar {
+  width: 220px;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.sidebar-logo {
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.logo-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo-icon {
+  width: 28px; height: 28px;
+  background: var(--green);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+}
+.logo-icon svg { width: 16px; height: 16px; }
+.logo-name { font-size: 14px; font-weight: 600; color: var(--text); }
+.logo-sub { font-size: 10px; color: var(--text3); margin-top: 1px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.nav { padding: 12px 0; flex: 1; }
+.nav-group { margin-bottom: 4px; }
+.nav-label { font-size: 10px; color: var(--text3); letter-spacing: 0.1em; text-transform: uppercase; padding: 8px 20px 4px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 20px;
+  color: var(--text2);
+  cursor: pointer;
+  border-radius: 0;
+  transition: all 0.15s;
+  font-size: 13px;
+  font-weight: 400;
+  position: relative;
+}
+.nav-item:hover { color: var(--text); background: var(--bg3); }
+.nav-item.active {
+  color: var(--text);
+  background: var(--bg3);
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 4px; bottom: 4px;
+  width: 2px;
+  background: var(--green);
+  border-radius: 0 2px 2px 0;
+}
+.nav-item svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.7; }
+.nav-item.active svg { opacity: 1; }
+.nav-badge {
+  margin-left: auto;
+  background: var(--red-dim);
+  color: var(--red-text);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-family: 'JetBrains Mono', monospace;
+}
+.nav-badge.green {
+  background: var(--green-dim);
+  color: var(--green-text);
+}
+
+.sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.status-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 6px;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.status-text { font-size: 11px; color: var(--text3); }
+
+/* Main */
+.main { flex: 1; overflow: hidden; }
+
+.topbar {
+  height: 52px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  gap: 16px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar-title { font-size: 15px; font-weight: 500; }
+.topbar-sub { font-size: 12px; color: var(--text3); }
+.topbar-spacer { flex: 1; }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+
+.btn {
+  padding: 6px 14px;
+  border-radius: var(--r);
+  font-size: 12px;
+  font-family: 'Geologica', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border2);
+  background: var(--bg3);
+  color: var(--text2);
+  transition: all 0.15s;
+}
+.btn:hover { background: var(--bg4); color: var(--text); }
+.btn-primary {
+  background: var(--green);
+  color: #fff;
+  border-color: var(--green);
+}
+.btn-primary:hover { background: #2d9147; color: #fff; }
+.btn-danger {
+  background: var(--red-dim);
+  color: var(--red-text);
+  border-color: var(--red);
+}
+
+.content { padding: 24px; }
+
+/* Metric cards */
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.metric {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: 16px 18px;
+}
+.metric-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.metric-value { font-size: 26px; font-weight: 500; color: var(--text); font-family: 'JetBrains Mono', monospace; line-height: 1; }
+.metric-delta {
+  font-size: 11px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.delta-up { color: var(--green-text); }
+.delta-down { color: var(--red-text); }
+.metric-bar {
+  height: 3px;
+  background: var(--bg4);
+  border-radius: 2px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.metric-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--green);
+}
+
+/* Two-col layout */
+.two-col { display: grid; grid-template-columns: 1fr 360px; gap: 16px; margin-bottom: 24px; }
+
+/* Panel */
+.panel {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+}
+.panel-title { font-size: 13px; font-weight: 500; color: var(--text); }
+.panel-sub { font-size: 11px; color: var(--text3); margin-left: auto; }
+
+/* Queue table */
+.table { width: 100%; border-collapse: collapse; }
+.table th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+}
+.table td {
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  color: var(--text);
+  font-size: 12px;
+}
+.table tr:last-child td { border-bottom: none; }
+.table tr:hover td { background: var(--bg3); }
+.table .mono { font-size: 11px; color: var(--text2); }
+
+/* Status badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.badge::before {
+  content: '';
+  width: 5px; height: 5px;
+  border-radius: 50%;
+}
+.badge-green { background: var(--green-dim); color: var(--green-text); }
+.badge-green::before { background: var(--green); }
+.badge-amber { background: var(--amber-dim); color: var(--amber-text); }
+.badge-amber::before { background: var(--amber); }
+.badge-red { background: var(--red-dim); color: var(--red-text); }
+.badge-red::before { background: var(--red); }
+.badge-blue { background: var(--blue-dim); color: var(--blue-text); }
+.badge-blue::before { background: var(--blue); }
+.badge-purple { background: var(--purple-dim); color: var(--purple-text); }
+.badge-purple::before { background: var(--purple); }
+.badge-gray { background: var(--bg4); color: var(--text2); }
+.badge-gray::before { background: var(--text3); }
+
+/* Call activity chart */
+.chart-area {
+  padding: 18px;
+  height: 160px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.bar-group { display: flex; gap: 2px; align-items: flex-end; flex: 1; }
+.bar {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  min-height: 4px;
+  transition: opacity 0.15s;
+  cursor: pointer;
+}
+.bar:hover { opacity: 0.8; }
+.bar.calls { background: var(--blue); }
+.bar.done { background: var(--green); }
+.chart-labels {
+  display: flex;
+  padding: 0 18px 12px;
+  gap: 4px;
+}
+.chart-label { flex: 1; text-align: center; font-size: 10px; color: var(--text3); }
+
+/* Right panel — live feed */
+.feed { padding: 0; }
+.feed-item {
+  display: flex;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  align-items: flex-start;
+  transition: background 0.15s;
+  cursor: pointer;
+}
+.feed-item:hover { background: var(--bg3); }
+.feed-item:last-child { border-bottom: none; }
+.feed-icon {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.feed-icon.call { background: var(--blue-dim); color: var(--blue-text); }
+.feed-icon.done { background: var(--green-dim); color: var(--green-text); }
+.feed-icon.miss { background: var(--red-dim); color: var(--red-text); }
+.feed-icon.lpr { background: var(--purple-dim); color: var(--purple-text); }
+.feed-body { flex: 1; min-width: 0; }
+.feed-name { font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-detail { font-size: 11px; color: var(--text2); margin-top: 2px; }
+.feed-time { font-size: 10px; color: var(--text3); margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+
+/* Bottom panels */
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+/* Settings form */
+.form-row { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.form-row:last-child { border-bottom: none; }
+.form-label { font-size: 12px; color: var(--text); }
+.form-hint { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.form-control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+input[type="text"], input[type="number"], select {
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  color: var(--text);
+  font-family: 'Geologica', sans-serif;
+  font-size: 12px;
+  padding: 5px 10px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--green); }
+input[type="number"] { width: 70px; text-align: right; }
+select { width: 120px; }
+.toggle {
+  width: 36px; height: 20px;
+  background: var(--bg4);
+  border-radius: 10px;
+  position: relative;
+  cursor: pointer;
+  border: 1px solid var(--border2);
+  transition: background 0.2s;
+}
+.toggle.on { background: var(--green); border-color: var(--green); }
+.toggle-knob {
+  width: 14px; height: 14px;
+  background: var(--text);
+  border-radius: 50%;
+  position: absolute;
+  top: 2px; left: 2px;
+  transition: left 0.2s;
+}
+.toggle.on .toggle-knob { left: 18px; }
+
+/* Phone numbers */
+.phone-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.phone-row:last-child { border-bottom: none; }
+.phone-num { font-family: 'JetBrains Mono', monospace; font-size: 12px; flex: 1; }
+.phone-calls { font-size: 11px; color: var(--text3); min-width: 80px; text-align: right; }
+.phone-rest { font-size: 10px; color: var(--text3); min-width: 80px; text-align: right; }
+.health-bar {
+  width: 60px; height: 4px;
+  background: var(--bg4);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.health-fill { height: 100%; border-radius: 2px; }
+
+/* Tabs */
+.tabs { display: flex; border-bottom: 1px solid var(--border); }
+.tab {
+  padding: 10px 18px;
+  font-size: 12px;
+  color: var(--text3);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all 0.15s;
+}
+.tab.active { color: var(--text); border-bottom-color: var(--green); }
+.tab:hover:not(.active) { color: var(--text2); }
+
+/* Timezone map legend */
+.tz-list { padding: 12px 18px; }
+.tz-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.tz-row:last-child { border-bottom: none; }
+.tz-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.tz-name { font-size: 12px; color: var(--text); flex: 1; }
+.tz-window { font-size: 11px; color: var(--text2); font-family: 'JetBrains Mono', monospace; }
+.tz-status { font-size: 10px; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* Animations */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.panel { animation: fadeIn 0.3s ease both; }
+.metrics .metric:nth-child(1) { animation-delay: 0.05s; }
+.metrics .metric:nth-child(2) { animation-delay: 0.1s; }
+.metrics .metric:nth-child(3) { animation-delay: 0.15s; }
+.metrics .metric:nth-child(4) { animation-delay: 0.2s; }
+
+.live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--green-text);
+  background: var(--green-dim);
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+
+/* Active call banner */
+.active-call {
+  background: var(--blue-dim);
+  border: 1px solid var(--blue);
+  border-radius: var(--r2);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  animation: fadeIn 0.3s ease;
+}
+.call-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+}
+.wave-bar {
+  width: 3px;
+  background: var(--blue-text);
+  border-radius: 2px;
+  animation: wave 1s ease-in-out infinite;
+}
+.wave-bar:nth-child(2) { animation-delay: 0.15s; }
+.wave-bar:nth-child(3) { animation-delay: 0.3s; }
+.wave-bar:nth-child(4) { animation-delay: 0.15s; }
+.wave-bar:nth-child(5) { animation-delay: 0s; }
+@keyframes wave {
+  0%, 100% { height: 4px; }
+  50% { height: 18px; }
+}
+.call-info { flex: 1; }
+.call-name { font-size: 13px; font-weight: 500; color: var(--blue-text); }
+.call-detail { font-size: 11px; color: var(--blue-text); opacity: 0.7; margin-top: 2px; }
+.call-timer { font-family: 'JetBrains Mono', monospace; font-size: 18px; color: var(--blue-text); }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <div class="logo-icon">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M8 2C5 2 3 4 3 6.5C3 9 5 11 8 14C11 11 13 9 13 6.5C13 4 11 2 8 2Z" fill="white"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-name">Агропоиск</div>
+        <div class="logo-sub">Voice CRM</div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <div class="nav-group">
+      <div class="nav-label">Главное</div>
+      <div class="nav-item active" onclick="switchTab('dashboard')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+        Дашборд
+      </div>
+      <div class="nav-item" onclick="switchTab('queue')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h8M2 12h10"/></svg>
+        Очередь
+        <span class="nav-badge">47</span>
+      </div>
+      <div class="nav-item" onclick="switchTab('calls')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2C4 2 3 3 3 5C3 10 6 13 11 13C13 13 14 12 14 12L12 10L10.5 10.5L9 9C8 8 7.5 6.5 7.5 6.5L8 5L6 3L4 2Z"/></svg>
+        Звонки
+      </div>
+      <div class="nav-item" onclick="switchTab('contacts')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="6" r="3"/><path d="M2 14C2 11.2 4.7 9 8 9C11.3 9 14 11.2 14 14"/></svg>
+        Контакты
+        <span class="nav-badge red">3</span>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label">Управление</div>
+      <div class="nav-item" onclick="switchTab('numbers')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M6 6h4M6 9h4M6 12h2"/></svg>
+        Номера
+      </div>
+      <div class="nav-item" onclick="switchTab('scripts')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3h10v10H3zM6 6h4M6 9h2"/></svg>
+        Скрипты
+      </div>
+      <div class="nav-item" onclick="switchTab('settings')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.5"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.5 3.5l1 1M11.5 11.5l1 1M3.5 12.5l1-1M11.5 4.5l1-1"/></svg>
+        Настройки
+      </div>
+      <div class="nav-item" onclick="switchTab('stoplist')">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M4.5 8h7"/></svg>
+        Стоп-лист
+        <span class="nav-badge">12</span>
+      </div>
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>
+    <span class="status-text">Бот активен · 3 линии</span>
+  </div>
+</aside>
+
+<!-- Main content -->
+<main class="main">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title" id="page-title">Дашборд</div>
+      <div class="topbar-sub">Пятница, 18 апреля 2025</div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-actions">
+      <span class="live-indicator">
+        <span class="status-dot" style="margin:0"></span>
+        Live
+      </span>
+      <button class="btn" onclick="alert('Пауза обзвона')">⏸ Пауза</button>
+      <button class="btn btn-primary" onclick="alert('Запуск обзвона')">▶ Запустить обзвон</button>
+    </div>
+  </div>
+
+  <div class="content" id="page-content">
+
+    <!-- Active call banner -->
+    <div class="active-call">
+      <div class="call-wave">
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+      <div class="call-info">
+        <div class="call-name">КФХ Захаров Н.П. · Тамбовская обл.</div>
+        <div class="call-detail">Пшеница 3 кл · 850 т · Выясняем цену и влажность</div>
+      </div>
+      <div class="call-timer" id="timer">02:34</div>
+      <button class="btn btn-danger" onclick="alert('Завершить звонок')">Завершить</button>
+    </div>
+
+    <!-- Metrics -->
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Звонков сегодня</div>
+        <div class="metric-value">184</div>
+        <div class="metric-delta delta-up">↑ 23% vs вчера</div>
+        <div class="metric-bar"><div class="metric-bar-fill" style="width:74%"></div></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Дозвон %</div>
+        <div class="metric-value">61<span style="font-size:16px;color:var(--text2)">%</span></div>
+        <div class="metric-delta delta-up">↑ 4% vs вчера</div>
+        <div class="metric-bar"><div class="metric-bar-fill" style="width:61%;background:var(--amber)"></div></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Квалифицировано</div>
+        <div class="metric-value">38</div>
+        <div class="metric-delta delta-up">↑ 12 vs вчера</div>
+        <div class="metric-bar"><div class="metric-bar-fill" style="width:38%;background:var(--blue)"></div></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">В очереди</div>
+        <div class="metric-value">47</div>
+        <div class="metric-delta" style="color:var(--text3)">· 14 отложено</div>
+        <div class="metric-bar"><div class="metric-bar-fill" style="width:47%;background:var(--purple)"></div></div>
+      </div>
+    </div>
+
+    <!-- Chart + Feed -->
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Активность по часам</div>
+          <div style="display:flex;gap:12px;margin-left:auto;align-items:center">
+            <span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3)"><span style="width:8px;height:8px;background:var(--blue);border-radius:1px;display:inline-block"></span>Звонков</span>
+            <span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3)"><span style="width:8px;height:8px;background:var(--green);border-radius:1px;display:inline-block"></span>Квалиф.</span>
+          </div>
+        </div>
+        <div class="chart-area" id="chart"></div>
+        <div class="chart-labels" id="chart-labels"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Лента событий</div>
+          <span class="live-indicator" style="margin-left:auto"><span class="status-dot" style="margin:0"></span>Live</span>
+        </div>
+        <div class="feed" id="live-feed"></div>
+      </div>
+    </div>
+
+    <!-- Queue table -->
+    <div class="panel" style="margin-bottom:16px">
+      <div class="panel-header">
+        <div class="panel-title">Очередь на обзвон</div>
+        <div class="panel-sub">Показаны первые 8 · сортировка по объёму</div>
+      </div>
+      <div class="tabs">
+        <div class="tab active">Все (47)</div>
+        <div class="tab">Новые (19)</div>
+        <div class="tab">Недозвоны (14)</div>
+        <div class="tab">Нужен ЛПР (8)</div>
+        <div class="tab">Отложены (6)</div>
+      </div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Контрагент</th>
+            <th>Культура</th>
+            <th>Объём, т</th>
+            <th>Регион</th>
+            <th>Окно звонка</th>
+            <th>Статус</th>
+            <th>Попыток</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="queue-body"></tbody>
+      </table>
+    </div>
+
+    <!-- Bottom three cols -->
+    <div class="three-col">
+
+      <!-- Numbers panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Номера для обзвона</div>
+          <button class="btn" style="margin-left:auto;font-size:11px" onclick="alert('Добавить номер')">+ Добавить</button>
+        </div>
+        <div id="phones-list"></div>
+      </div>
+
+      <!-- Timezone panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Часовые пояса</div>
+        </div>
+        <div class="tz-list" id="tz-list"></div>
+      </div>
+
+      <!-- Settings panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Настройки обзвона</div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Макс. звонков в час</div>
+            <div class="form-hint">Антиспам ограничение</div>
+          </div>
+          <div class="form-control">
+            <input type="number" value="60" min="10" max="200">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Попыток до SMS</div>
+            <div class="form-hint">При недозвоне</div>
+          </div>
+          <div class="form-control">
+            <input type="number" value="3" min="1" max="5">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Интервал между попытками</div>
+            <div class="form-hint">Минут</div>
+          </div>
+          <div class="form-control">
+            <input type="number" value="120" min="30" max="360">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Перезвон после отказа</div>
+            <div class="form-hint">Дней тишины</div>
+          </div>
+          <div class="form-control">
+            <input type="number" value="30" min="7" max="90">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Звонки в выходные</div>
+            <div class="form-hint">Суббота и воскресенье</div>
+          </div>
+          <div class="form-control">
+            <div class="toggle" onclick="this.classList.toggle('on')" id="weekend-toggle">
+              <div class="toggle-knob"></div>
+            </div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">SMS при недозвоне</div>
+            <div class="form-hint">Отправлять резервное SMS</div>
+          </div>
+          <div class="form-control">
+            <div class="toggle on" onclick="this.classList.toggle('on')">
+              <div class="toggle-knob"></div>
+            </div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <div class="form-label">Передача менеджеру</div>
+            <div class="form-hint">Порог уверенности бота %</div>
+          </div>
+          <div class="form-control">
+            <input type="number" value="70" min="50" max="95">
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+const queueData = [
+  { name: "КФХ Петров А.В.", inn: "6829012345", crop: "Пшеница 3 кл", vol: 1200, region: "Тамбовская", tz: "UTC+3", window: "09:00–18:00", status: "new", attempts: 0, score: 87 },
+  { name: "ООО АгроЗерно", inn: "5234078901", crop: "Ячмень фураж", vol: 980, region: "Воронежская", tz: "UTC+3", window: "09:00–18:00", status: "missed", attempts: 2, score: 72 },
+  { name: "ИП Сидоров К.Н.", inn: "3456190123", crop: "Рапс", vol: 750, region: "Саратовская", tz: "UTC+3", window: "09:00–18:00", status: "lpr", attempts: 1, score: 65 },
+  { name: "КФХ Захаров Н.П.", inn: "6801234567", crop: "Пшеница 3 кл", vol: 850, region: "Тамбовская", tz: "UTC+3", window: "09:00–18:00", status: "calling", attempts: 1, score: 91 },
+  { name: "ЗАО Урал Зерно", inn: "6670123456", crop: "Пшеница 4 кл", vol: 2100, region: "Челябинская", tz: "UTC+5", window: "11:00–20:00", status: "new", attempts: 0, score: 94 },
+  { name: "КФХ Иванов Р.О.", inn: "5439012345", crop: "Подсолнечник", vol: 600, region: "Волгоградская", tz: "UTC+3", window: "09:00–18:00", status: "postponed", attempts: 3, score: 58 },
+  { name: "ООО Сибирь Агро", inn: "2200123456", crop: "Пшеница 5 кл", vol: 3400, region: "Новосибирская", tz: "UTC+7", window: "13:00–22:00", status: "new", attempts: 0, score: 88 },
+  { name: "ИП Козлов В.М.", inn: "4632098765", crop: "Горох", vol: 420, region: "Курская", tz: "UTC+3", window: "09:00–18:00", status: "missed", attempts: 1, score: 61 },
+];
+
+const statusMap = {
+  new: { label: "Новый", cls: "badge-blue" },
+  missed: { label: "Недозвон", cls: "badge-red" },
+  lpr: { label: "Нужен ЛПР", cls: "badge-purple" },
+  calling: { label: "Звонок", cls: "badge-green" },
+  postponed: { label: "Отложен", cls: "badge-amber" },
+  done: { label: "Квалиф.", cls: "badge-green" },
+};
+
+function renderQueue() {
+  const tbody = document.getElementById('queue-body');
+  tbody.innerHTML = queueData.map(r => {
+    const s = statusMap[r.status];
+    return `<tr>
+      <td>
+        <div style="font-weight:500">${r.name}</div>
+        <div class="mono">${r.inn}</div>
+      </td>
+      <td>${r.crop}</td>
+      <td style="font-family:'JetBrains Mono',monospace">${r.vol.toLocaleString('ru')}</td>
+      <td>${r.region}</td>
+      <td><span class="mono">${r.window}</span><br><span style="font-size:10px;color:var(--text3)">${r.tz}</span></td>
+      <td><span class="badge ${s.cls}">${s.label}</span></td>
+      <td style="text-align:center;font-family:'JetBrains Mono',monospace">${r.attempts}</td>
+      <td><button class="btn" style="font-size:11px" onclick="alert('Открыть карточку: ${r.name}')">Карточка</button></td>
+    </tr>`;
+  }).join('');
+}
+
+const hoursData = [
+  [8,2],[9,14],[10,22],[11,18],[12,9],[13,6],[14,19],[15,24],[16,28],[17,21],[18,16],[19,8]
+];
+function renderChart() {
+  const chart = document.getElementById('chart');
+  const labels = document.getElementById('chart-labels');
+  const maxVal = Math.max(...hoursData.map(h => h[0]));
+  const maxH = 120;
+  chart.innerHTML = hoursData.map(([calls, done]) => {
+    const hc = Math.round((calls / maxVal) * maxH);
+    const hd = Math.round((done / maxVal) * maxH);
+    return `<div class="bar-group">
+      <div class="bar calls" style="height:${hc}px" title="${calls} звонков"></div>
+      <div class="bar done" style="height:${hd}px" title="${done} квалиф."></div>
+    </div>`;
+  }).join('');
+  const hours = [8,9,10,11,12,13,14,15,16,17,18,19];
+  labels.innerHTML = hours.map(h => `<div class="chart-label">${h}:00</div>`).join('');
+}
+
+const feedEvents = [
+  { type: 'done', icon: '✓', name: 'КФХ Захаров Н.П.', detail: 'Пшеница 3 кл · 14200 руб/т · влага 13.5%', time: '15:42' },
+  { type: 'call', icon: '↗', name: 'ЗАО Урал Зерно', detail: 'Звонок начат · Пшеница 4 кл · 2100 т', time: '15:40' },
+  { type: 'miss', icon: '✗', name: 'КФХ Иванов Р.О.', detail: 'Попытка 3/3 · Отправлено SMS', time: '15:38' },
+  { type: 'lpr', icon: '★', name: 'ИП Сидоров К.Н.', detail: 'Записан ЛПР: Сидоров К.Н. · перезвон 16:00', time: '15:35' },
+  { type: 'done', icon: '✓', name: 'ООО СибАгро', detail: 'Горох · 380 т · 21500 руб/т · EXW', time: '15:31' },
+  { type: 'miss', icon: '✗', name: 'КФХ Петров А.В.', detail: 'Попытка 1/3 · следующая через 2ч', time: '15:28' },
+  { type: 'call', icon: '↗', name: 'ИП Козлов В.М.', detail: 'Повторный звонок · история цены загружена', time: '15:24' },
+];
+function renderFeed() {
+  document.getElementById('live-feed').innerHTML = feedEvents.map(e => `
+    <div class="feed-item" onclick="alert('Открыть звонок: ${e.name}')">
+      <div class="feed-icon ${e.type}">${e.icon}</div>
+      <div class="feed-body">
+        <div class="feed-name">${e.name}</div>
+        <div class="feed-detail">${e.detail}</div>
+      </div>
+      <div class="feed-time">${e.time}</div>
+    </div>`).join('');
+}
+
+const phones = [
+  { num: "+7 (495) 123-45-67", calls: 62, health: 92, rest: "—", status: "green" },
+  { num: "+7 (495) 234-56-78", calls: 58, health: 85, rest: "—", status: "green" },
+  { num: "+7 (812) 345-67-89", calls: 41, health: 71, rest: "—", status: "amber" },
+  { num: "+7 (800) 456-78-90", calls: 23, health: 55, rest: "2ч", status: "amber" },
+  { num: "+7 (495) 567-89-01", calls: 0, health: 0, rest: "24ч", status: "red" },
+];
+const healthColors = { green: "var(--green)", amber: "var(--amber)", red: "var(--red)" };
+function renderPhones() {
+  document.getElementById('phones-list').innerHTML = phones.map(p => `
+    <div class="phone-row">
+      <div class="badge badge-${p.status}" style="margin:0;flex-shrink:0"></div>
+      <div class="phone-num">${p.num}</div>
+      <div class="health-bar"><div class="health-fill" style="width:${p.health}%;background:${healthColors[p.status]}"></div></div>
+      <div class="phone-calls">${p.calls} зв.</div>
+      <div class="phone-rest" style="color:var(--text3)">${p.rest === '—' ? '' : 'отдых ' + p.rest}</div>
+    </div>`).join('');
+}
+
+const tzData = [
+  { zone: "UTC+2", regions: "Калининград", window: "09:00–18:00", active: true, color: "var(--green)" },
+  { zone: "UTC+3", regions: "Москва, ЦФО, ЮФО", window: "09:00–18:00", active: true, color: "var(--green)" },
+  { zone: "UTC+4", regions: "Самара, Удмуртия", window: "10:00–19:00", active: true, color: "var(--green)" },
+  { zone: "UTC+5", regions: "Екатеринбург, ХМАО", window: "11:00–20:00", active: true, color: "var(--amber)" },
+  { zone: "UTC+6", regions: "Омск", window: "12:00–21:00", active: false, color: "var(--text3)" },
+  { zone: "UTC+7", regions: "Новосибирск, Алтай", window: "13:00–22:00", active: false, color: "var(--text3)" },
+  { zone: "UTC+8", regions: "Иркутск, Бурятия", window: "14:00–23:00", active: false, color: "var(--text3)" },
+];
+function renderTZ() {
+  document.getElementById('tz-list').innerHTML = tzData.map(t => `
+    <div class="tz-row">
+      <div class="tz-dot" style="background:${t.color}"></div>
+      <div>
+        <div class="tz-name">${t.zone} · ${t.regions}</div>
+      </div>
+      <div class="tz-window">${t.window}</div>
+      <div class="tz-status">
+        ${t.active ? '<span class="badge badge-green" style="font-size:9px">Звоним</span>' : '<span class="badge badge-gray" style="font-size:9px">Ждём</span>'}
+      </div>
+    </div>`).join('');
+}
+
+// Timer
+let secs = 154;
+setInterval(() => {
+  secs++;
+  const m = Math.floor(secs / 60).toString().padStart(2, '0');
+  const s = (secs % 60).toString().padStart(2, '0');
+  const el = document.getElementById('timer');
+  if (el) el.textContent = `${m}:${s}`;
+}, 1000);
+
+function switchTab(tab) {
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.getElementById('page-title').textContent = {
+    dashboard: 'Дашборд', queue: 'Очередь', calls: 'Звонки',
+    contacts: 'Контакты', numbers: 'Номера', scripts: 'Скрипты',
+    settings: 'Настройки', stoplist: 'Стоп-лист'
+  }[tab] || tab;
+}
+
+renderQueue();
+renderChart();
+renderFeed();
+renderPhones();
+renderTZ();
+</script>
+</body>
+</html>

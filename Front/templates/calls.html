@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Звонки — Voice CRM{% endblock %}
+{% block page_title %}Звонки{% endblock %}
+{% block page_subtitle %}История попыток, статусы, записи и транскрипты{% endblock %}
+{% block top_actions %}<a class="btn" href="{{ base_path }}/queue">Очередь</a>{% endblock %}
+{% block content %}
+<div class="panel">
+  <div class="panel-header"><div class="panel-title">История звонков</div><div class="panel-sub">{{ attempts|length }} показано</div></div>
+  <div class="tabs">
+    <a class="tab {% if not selected_status %}active{% endif %}" href="{{ base_path }}/calls-page">Все</a>
+    {% for s in ['answered','no_answer','busy','failed','rejected','do_not_call','short_call'] %}<a class="tab {% if selected_status == s %}active{% endif %}" href="{{ base_path }}/calls-page?status={{ s }}">{{ s|status_label }}</a>{% endfor %}
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Лид</th><th>Task</th><th>Call ID</th><th>Статус</th><th>Длит.</th><th>Запись</th><th>Транскрипт</th><th>Дата</th></tr></thead>
+    <tbody>
+    {% for a in attempts %}<tr>
+      <td class="mono">{{ a.id }}</td>
+      <td><a class="row-title" href="{{ base_path }}/leads/{{ a.lead_id }}/card">{{ a.lead.company_name or a.lead.contact_name or ('Лид #' ~ a.lead_id) }}</a><div class="row-sub">{{ a.lead.phone if a.lead else '—' }}</div></td>
+      <td class="mono">{{ a.task_id }}</td><td class="mono">{{ a.dialer_call_id or '—' }}</td>
+      <td><span class="badge {{ a.status|badge_class }}">{{ a.status|status_label }}</span></td>
+      <td class="mono">{{ a.duration_sec or '—' }}</td>
+      <td>{% if a.recording_url %}<a class="btn btn-sm" href="{{ a.recording_url }}" target="_blank">Открыть</a>{% else %}—{% endif %}</td>
+      <td>{{ a.transcript_text|short(140) }}</td>
+      <td class="mono">{{ a.created_at|dt }}</td>
+    </tr>{% else %}<tr><td colspan="9" class="empty">Звонков пока нет</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

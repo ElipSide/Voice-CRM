@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Скрипты — Voice CRM{% endblock %}
+{% block page_title %}Скрипты{% endblock %}
+{% block page_subtitle %}Промпты и сценарии, которые CRM хранит для звонков{% endblock %}
+{% block top_actions %}<button class="btn btn-primary" onclick="openModal('createScriptModal')">+ Скрипт</button>{% endblock %}
+{% block content %}
+<div class="panel"><div class="panel-header"><div class="panel-title">Список скриптов</div><div class="panel-sub">{{ scripts|length }} всего</div></div>
+  <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Версия</th><th>Статус</th><th>Промпт</th></tr></thead><tbody>
+  {% for s in scripts %}<tr><td class="mono">{{ s.id }}</td><td class="row-title">{{ s.name }}</td><td class="mono">{{ s.version }}</td><td><span class="badge {{ s.status|badge_class }}">{{ s.status }}</span></td><td>{{ s.prompt_text|short(220) }}</td></tr>{% else %}<tr><td colspan="5" class="empty">Скриптов пока нет</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="modal-backdrop" id="createScriptModal"><div class="modal"><div class="modal-header"><div><div class="modal-title">Создать скрипт</div><div class="modal-sub">Сценарий хранится в CRM; текущий endpoint звонилки принимает только phone</div></div><button class="btn modal-close" onclick="closeModal('createScriptModal')" type="button">×</button></div><form onsubmit="event.preventDefault(); createScriptForm(this)"><div class="modal-body"><div class="modal-grid"><div><label class="form-label">Название</label><input name="name" placeholder="Название" required /></div><div><label class="form-label">Версия</label><input name="version" value="v1" /></div><div class="full"><label class="form-label">Промпт / сценарий</label><textarea name="prompt_text" placeholder="Как говорить, что выяснить, как завершить звонок" required></textarea></div></div></div><div class="modal-footer"><button class="btn" type="button" onclick="closeModal('createScriptModal')">Отмена</button><button class="btn btn-primary" type="submit">Создать</button></div></form></div></div>
+{% endblock %}

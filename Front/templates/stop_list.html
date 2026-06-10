@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Стоп-лист — Voice CRM{% endblock %}
+{% block page_title %}Стоп-лист{% endblock %}
+{% block page_subtitle %}Номера, которым CRM и звонилка не должны звонить{% endblock %}
+{% block top_actions %}<button class="btn btn-primary" onclick="openModal('createStopModal')">+ Номер</button><button class="btn" onclick="openModal('stopRulesModal')">⚙ Правило</button>{% endblock %}
+{% block content %}
+<div class="panel"><div class="panel-header"><div class="panel-title">Номера</div><div class="panel-sub">{{ items|length }} всего</div></div>
+  <div class="table-wrap"><table><thead><tr><th>ID</th><th>Телефон</th><th>Причина</th><th>Источник</th><th>Лид</th><th>Добавлен</th><th>Действия</th></tr></thead><tbody>
+  {% for i in items %}<tr><td class="mono">{{ i.id }}</td><td class="mono">{{ i.phone }}</td><td>{{ i.reason or '—' }}</td><td>{{ i.source or '—' }}</td><td>{% if i.lead_id %}<a href="{{ base_path }}/leads/{{ i.lead_id }}/card">#{{ i.lead_id }}</a>{% else %}—{% endif %}</td><td class="mono">{{ i.created_at|dt }}</td><td><button class="btn btn-sm btn-danger" onclick="deleteStopItem({{ i.id }})">Удалить</button></td></tr>{% else %}<tr><td colspan="7" class="empty">Стоп-лист пуст</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="modal-backdrop" id="createStopModal"><div class="modal modal-sm"><div class="modal-header"><div><div class="modal-title">Добавить в стоп-лист</div><div class="modal-sub">Worker не отправит звонок, если номер найден здесь</div></div><button class="btn modal-close" onclick="closeModal('createStopModal')" type="button">×</button></div><form onsubmit="event.preventDefault(); createStopForm(this)"><div class="modal-body"><div class="modal-grid"><div class="full"><label class="form-label">Телефон</label><input name="phone" placeholder="Телефон" required /></div><div><label class="form-label">Причина</label><input name="reason" placeholder="Попросил не звонить" /></div><div><label class="form-label">Источник</label><input name="source" value="manual" /></div></div></div><div class="modal-footer"><button class="btn" type="button" onclick="closeModal('createStopModal')">Отмена</button><button class="btn btn-primary" type="submit">Добавить</button></div></form></div></div>
+<div class="modal-backdrop" id="stopRulesModal"><div class="modal modal-sm"><div class="modal-header"><div><div class="modal-title">Правило стоп-листа</div><div class="modal-sub">Проверяется перед каждым запуском звонка</div></div><button class="btn modal-close" onclick="closeModal('stopRulesModal')" type="button">×</button></div><div class="modal-body">Если номер найден, задача не отправляется звонилке, а лид помечается как <span class="badge badge-red">Не звонить</span>.</div><div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('stopRulesModal')">Понятно</button></div></div></div>
+{% endblock %}

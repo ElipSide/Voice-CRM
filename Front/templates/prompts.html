@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Промпты — Voice CRM{% endblock %}
+{% block page_title %}Промпты в запросах{% endblock %}
+{% block page_subtitle %}Точные тексты промптов, которые CRM сформировала и отдала звонилке по каждому звонку{% endblock %}
+{% block top_actions %}
+<a class="btn" href="{{ base_path }}/api/prompts?source={{ source }}{% if selected_campaign_id %}&campaign_id={{ selected_campaign_id }}{% endif %}{% if requested_only %}&requested_only=true{% endif %}" target="_blank">JSON API</a>
+<a class="btn" href="{{ base_path }}/api/prompts/unique?source={{ source }}" target="_blank">Уникальные</a>
+<a class="btn btn-primary" href="{{ base_path }}/scripts-page">Шаблоны скриптов</a>
+{% endblock %}
+{% block content %}
+
+<div class="metrics">
+  <div class="metric"><div class="metric-label">Промптов по задачам</div><div class="metric-value">{{ stats.task_prompts }}</div><div class="metric-delta">снапшотов call_tasks</div></div>
+  <div class="metric"><div class="metric-label">Запрошено звонилкой</div><div class="metric-value">{{ stats.task_prompts_requested }}</div><div class="metric-delta">реально получены ботом</div></div>
+  <div class="metric"><div class="metric-label">Уникальных текстов</div><div class="metric-value">{{ stats.unique_task_prompts }}</div><div class="metric-delta">без дублей по задачам</div></div>
+  <div class="metric"><div class="metric-label">По попыткам / шаблонов</div><div class="metric-value">{{ stats.attempt_prompts }} / {{ stats.script_templates }}</div><div class="metric-delta">call_attempts / scripts</div></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title">Список промптов</div>
+    <div class="panel-sub">{{ prompts|length }} показано из {{ prompt_total }}</div>
+  </div>
+
+  <form class="filters" onsubmit="event.preventDefault(); submitFilters(this)">
+    <select name="source">
+      <option value="task" {% if source == 'task' %}selected{% endif %}>Источник: задачи (call_tasks)</option>
+      <option value="attempt" {% if source == 'attempt' %}selected{% endif %}>Источник: попытки (call_attempts)</option>
+    </select>
+    <select name="campaign_id">
+      <option value="">Все кампании</option>
+      {% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    </select>
+    {% if source == 'task' %}
+    <select name="requested_only">
+      <option value="">Любые промпты</option>
+      <option value="1" {% if requested_only %}selected{% endif %}>Только запрошенные ботом</option>
+    </select>
+    {% endif %}
+    <input name="q" value="{{ q }}" placeholder="Поиск по тексту промпта" />
+    <button class="btn btn-primary" type="submit">Применить</button>
+    {% if q or selected_campaign_id or requested_only %}<a class="btn" href="{{ base_path }}/prompts-page">Сбросить</a>{% endif %}
+  </form>
+
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ 'Task' if source == 'task' else 'Attempt' }}</th>
+      <th>Лид</th><th>Телефон</th><th>Кампания</th><th>Статус</th>
+      <th>Запрос ботом</th><th>Длина</th><th>Дата</th><th>Промпт</th>
+    </tr></thead>
+    <tbody>
+    {% for p in prompts %}
+    <tr>
+      <td class="mono">#{{ p.task_id if source == 'task' else p.attempt_id }}{% if source == 'attempt' and p.attempt_number %} <span class="row-sub">попытка {{ p.attempt_number }}</span>{% endif %}</td>
+      <td><a class="row-title" href="{{ base_path }}/leads/{{ p.lead_id }}/card">{{ p.lead_title or ('Лид #' ~ p.lead_id) }}</a></td>
+      <td class="mono">{{ p.phone or '—' }}</td>
+      <td class="mono">{{ p.campaign_id }}</td>
+      <td><span class="badge {{ p.status|badge_class }}">{{ p.status|status_label }}</span></td>
+      <td>
+        {% if source == 'task' %}
+          {% if p.requested_by_dialer %}<span class="badge badge-green">да · {{ p.prompt_requested_at|dt }}</span>{% else %}<span class="badge badge-gray">нет</span>{% endif %}
+        {% else %}<span class="row-sub">{{ p.dialer_call_id or '—' }}</span>{% endif %}
+      </td>
+      <td class="mono">{{ p.prompt_length }}</td>
+      <td class="mono">{{ p.created_at|dt }}</td>
+      <td>
+        <details class="prompt-details">
+          <summary>Показать промпт</summary>
+          <div style="display:flex;justify-content:flex-end;padding:8px 12px 0">
+            <button class="btn btn-sm" type="button" onclick="copyPromptText(this)">Копировать</button>
+          </div>
+          <pre class="transcript-pre" data-prompt-text>{{ p.prompt }}</pre>
+        </details>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="empty">Промпты для запросов пока не сформированы. Они появляются, когда CRM ставит звонок в очередь и строит снапшот промпта.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header"><div class="panel-title">Как это работает</div></div>
+  <div class="settings-note">
+    <div class="settings-note-title">Откуда берутся промпты</div>
+    <div>Перед каждым звонком CRM строит промпт из активного скрипта кампании (<code>scripts.prompt_text</code>), цели задачи и контекста лида, и сохраняет точный снапшот в <code>call_tasks.prompt_snapshot_text</code>.</div>
+    <div>Звонилка получает текст через <code>GET /api/dialer/prompts/{task_id}</code> — в этот момент проставляется <code>prompt_requested_at</code> (колонка «Запрос ботом»).</div>
+    <div>Промпт конкретной попытки фиксируется в <code>call_attempts.prompt_snapshot_text</code> и виден в карточке лида.</div>
+  </div>
+  <div class="settings-note">
+    <div class="settings-note-title">API</div>
+    <div><code>GET {{ base_path }}/api/prompts</code> — список снапшотов с фильтрами <code>source</code>, <code>campaign_id</code>, <code>requested_only</code>, <code>q</code>.</div>
+    <div><code>GET {{ base_path }}/api/prompts/unique</code> — уникальные тексты с количеством использований.</div>
+    <div><code>GET {{ base_path }}/api/prompts/stats</code> — сводные счётчики.</div>
+    <div><code>GET {{ base_path }}/api/prompts/{task_id}</code> — полный промпт одной задачи.</div>
+  </div>
+</div>
+{% endblock %}
