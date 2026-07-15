@@ -200,6 +200,7 @@ class CallTask(Base):
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
     phone: Mapped[str] = mapped_column(String(50), index=True)
     objective: Mapped[str] = mapped_column(Text)
+    info: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default=TaskStatus.created.value, index=True)
     priority: Mapped[str] = mapped_column(String(50), default=Priority.normal.value, index=True)
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Request, HTTPException, Form
 from fastapi.templating import Jinja2Templates
 from starlette.responses import RedirectResponse
-from sqlalchemy import func
+from sqlalchemy import func, or_, cast, String
 from config import settings
 from db.session import new_session
 from db.models import (
@@ -226,12 +226,32 @@ def lead_stats_from_attempts(attempts: list[CallAttempt]) -> dict:
     }
 
 
+def safe_next(next: str | None) -> str:
+    """Return a redirect target guaranteed to stay inside this app's prefix.
+
+    `next` may be missing, point at "/" (lost prefix), or be an external URL.
+    In every such case fall back to the app root with the /crm_call prefix.
+    """
+    root = settings.APP_ROOT_PATH.rstrip("/")
+    home = (root + "/") if root else "/"
+    if not next:
+        return home
+    # Reject absolute/protocol-relative URLs (open-redirect protection).
+    if not next.startswith("/") or next.startswith("//"):
+        return home
+    if root:
+        if next == root or next.startswith(root + "/"):
+            return next
+        return home
+    return next
+
+
 @router.get("/login")
 def login_page(request: Request, next: str | None = None):
     return templates.TemplateResponse("login.html", {
         "request": request,
         "error": None,
-        "next": next or (settings.APP_ROOT_PATH.rstrip("/") + "/" if settings.APP_ROOT_PATH else "/"),
+        "next": safe_next(next),
         "base_path": settings.APP_ROOT_PATH.rstrip("/"),
     })
 
@@ -247,11 +267,11 @@ def login_submit(
         return templates.TemplateResponse("login.html", {
             "request": request,
             "error": "Неверный логин или пароль",
-            "next": next or (settings.APP_ROOT_PATH.rstrip("/") + "/" if settings.APP_ROOT_PATH else "/"),
+            "next": safe_next(next),
             "base_path": settings.APP_ROOT_PATH.rstrip("/"),
         }, status_code=401)
 
-    redirect_to = next or (settings.APP_ROOT_PATH.rstrip("/") + "/" if settings.APP_ROOT_PATH else "/")
+    redirect_to = safe_next(next)
     response = RedirectResponse(url=redirect_to, status_code=303)
     set_auth_cookie(response, login)
     return response
@@ -296,22 +316,79 @@ def dashboard_page(request: Request):
         db.close()
 
 
+QUEUE_SORT_COLUMNS = {
+    "id": CallTask.id,
+    "phone": CallTask.phone,
+    "objective": CallTask.objective,
+    "priority": CallTask.priority,
+    "status": CallTask.status,
+    "attempts": CallTask.attempt_count,
+    "scheduled": CallTask.scheduled_at,
+}
+
+
 @router.get("/queue")
-def queue_page(request: Request, campaign_id: int | None = None, status: str | None = None):
+def queue_page(
+    request: Request,
+    campaign_id: int | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = None,
+):
     db = new_session()
     try:
         ctx = base_context(db, request, "queue")
         query = db.query(CallTask)
+        # Contractor search/sort lives on the Lead, so join it when needed.
+        needs_lead = bool((q and q.strip()) or sort == "contractor")
+        if needs_lead:
+            query = query.outerjoin(Lead, CallTask.lead_id == Lead.id)
         if campaign_id:
             query = query.filter(CallTask.campaign_id == campaign_id)
         if status:
             query = query.filter(CallTask.status == status)
-        tasks = query.order_by(CallTask.priority.desc(), CallTask.scheduled_at.asc().nullsfirst(), CallTask.id.desc()).limit(300).all()
+        if q and q.strip():
+            pattern = f"%{q.strip()}%"
+            query = query.filter(or_(
+                cast(CallTask.id, String).ilike(pattern),
+                CallTask.phone.ilike(pattern),
+                CallTask.objective.ilike(pattern),
+                CallTask.priority.ilike(pattern),
+                CallTask.status.ilike(pattern),
+                cast(CallTask.attempt_count, String).ilike(pattern),
+                cast(CallTask.scheduled_at, String).ilike(pattern),
+                Lead.company_name.ilike(pattern),
+                Lead.contact_name.ilike(pattern),
+            ))
+        direction = "desc" if (dir or "").lower() == "desc" else "asc"
+        if sort == "contractor":
+            sort_col = func.coalesce(Lead.company_name, Lead.contact_name)
+        else:
+            sort_col = QUEUE_SORT_COLUMNS.get(sort or "")
+        if sort_col is not None:
+            ordering = sort_col.desc() if direction == "desc" else sort_col.asc()
+            query = query.order_by(ordering, CallTask.id.desc())
+        else:
+            query = query.order_by(CallTask.priority.desc(), CallTask.scheduled_at.asc().nullsfirst(), CallTask.id.desc())
+        tasks = query.limit(300).all()
         campaigns = db.query(Campaign).order_by(Campaign.id.desc()).all()
         status_counts = dict(db.query(CallTask.status, func.count(CallTask.id)).group_by(CallTask.status).all())
         campaign_next_slots = build_campaign_next_slots(db)
         next_slot = build_global_next_slot(db, campaign_id)
-        ctx.update({"tasks": tasks, "campaigns": campaigns, "selected_campaign_id": campaign_id, "selected_status": status, "status_counts": status_counts, "campaign_next_slots": campaign_next_slots, "next_slot": next_slot, "retry_settings": get_retry_settings()})
+        ctx.update({
+            "tasks": tasks,
+            "campaigns": campaigns,
+            "selected_campaign_id": campaign_id,
+            "selected_status": status,
+            "q": q or "",
+            "selected_sort": sort or "",
+            "selected_dir": direction,
+            "status_counts": status_counts,
+            "campaign_next_slots": campaign_next_slots,
+            "next_slot": next_slot,
+            "retry_settings": get_retry_settings(),
+        })
         return templates.TemplateResponse("queue.html", ctx)
     finally:
         db.close()

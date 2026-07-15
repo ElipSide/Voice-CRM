@@ -162,12 +162,15 @@ class AuthMiddleware:
         if path.startswith("/api/"):
             response = JSONResponse({"ok": False, "error": "auth_required"}, status_code=401)
         else:
-            next_url = scope.get("path") or "/"
+            root = (settings.APP_ROOT_PATH or "").rstrip("/")
+            # nginx strips /crm_call before proxying, so `path` here is the internal
+            # path (e.g. "/" or "/queue"). Rebuild the PUBLIC path with the prefix,
+            # otherwise the browser would redirect to "/" — the wrong upstream app.
+            next_url = (root + path) if root else path
             query = scope.get("query_string", b"").decode("utf-8")
             if query:
                 next_url += "?" + query
-            root = (settings.APP_ROOT_PATH or "").rstrip("")
-            login_path = f"{settings.APP_ROOT_PATH.rstrip('/')}/login" if settings.APP_ROOT_PATH else "/login"
+            login_path = f"{root}/login" if root else "/login"
             response = RedirectResponse(url=f"{login_path}?next={quote(next_url)}", status_code=303)
 
         await response(scope, receive, send)

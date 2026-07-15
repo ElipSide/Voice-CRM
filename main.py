@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
+from sqlalchemy import inspect, text
 from starlette.types import ASGIApp, Scope, Receive, Send
 from config import settings
 from services.auth_service import AuthMiddleware
@@ -198,7 +199,23 @@ app.include_router(retry_settings.router, prefix="/api/retry-settings", tags=["r
 app.include_router(declarers.router, prefix="/api/declarers", tags=["declarers"])
 
 
+def ensure_schema():
+    """Lightweight idempotent migrations for create_all-managed schema.
+
+    create_all() does not add new columns to existing tables, so add them by
+    hand here. Works for both SQLite and PostgreSQL.
+    """
+    inspector = inspect(engine)
+    if "call_tasks" not in inspector.get_table_names():
+        return
+    columns = {col["name"] for col in inspector.get_columns("call_tasks")}
+    if "info" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE call_tasks ADD COLUMN info TEXT"))
+
+
 @app.on_event("startup")
 def on_startup():
     # Для MVP удобно. Для продакшена заменить на Alembic migrations.
     Base.metadata.create_all(bind=engine)
+    ensure_schema()

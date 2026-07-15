@@ -160,6 +160,7 @@ def add_to_queue(data: AddToQueueRequest, db: Session = Depends(get_db)):
         lead_id=lead.id,
         phone=phone,
         objective=data.objective or default_objective(lead),
+        info=(data.info.strip() if data.info and data.info.strip() else None),
         priority=data.priority or lead.priority or Priority.normal.value,
         scheduled_at=scheduled_at,
         status=TaskStatus.scheduled.value,

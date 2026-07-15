@@ -7,6 +7,7 @@ class CallTaskCreate(BaseModel):
     lead_id: int
     phone: str
     objective: str
+    info: str | None = None
     priority: str = "normal"
     scheduled_at: datetime | None = None
 
@@ -29,6 +30,7 @@ class AddToQueueRequest(BaseModel):
     region: str | None = None
     equipment_interest: str | None = None
     objective: str | None = None
+    info: str | None = None
     priority: str = "normal"
     scheduled_at: datetime | None = None
 
@@ -43,6 +45,7 @@ class CallTaskOut(BaseModel):
     lead_id: int
     phone: str
     objective: str
+    info: str | None = None
     status: str
     priority: str
     scheduled_at: datetime | None

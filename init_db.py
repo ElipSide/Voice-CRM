@@ -6,6 +6,7 @@ from db.models import Base
 
 MIGRATION_COLUMNS = {
     "call_tasks": [
+        ("info", "TEXT"),
         ("prompt_snapshot_text", "TEXT"),
         ("prompt_requested_at", "TIMESTAMP"),
     ],

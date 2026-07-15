@@ -70,6 +70,9 @@ def build_prompt(task: CallTask) -> str:
         if context_parts:
             prompt = prompt + "\n\nКонтекст CRM:\n" + "\n".join(f"- {item}" for item in context_parts)
 
+    if task.info and task.info.strip():
+        prompt = prompt + "\n\nДополнительная информация:\n" + task.info.strip()
+
     return prompt
 
 
@@ -118,10 +121,11 @@ def build_start_call_payload(db: Session, task: CallTask) -> dict:
     """
     prompt = get_or_create_prompt_snapshot(db, task)
     payload = {"phone": _clean_phone(task.phone)}
+    # Dialer requires prompt_id + prompt_url references and an info object on every call.
+    payload.update(build_prompt_reference_payload(task))
+    payload["info"] = {}
     if settings.DIALER_SEND_PROMPT_TEXT:
         payload[settings.DIALER_PROMPT_FIELD] = prompt
-    else:
-        payload.update(build_prompt_reference_payload(task))
     return payload
 
 
@@ -143,7 +147,10 @@ def build_extended_start_call_payload(db: Session, task: CallTask) -> dict:
         "campaign_id": str(task.campaign_id),
         "lead_id": str(task.lead_id),
         "phone": _clean_phone(task.phone),
-        **({settings.DIALER_PROMPT_FIELD: prompt} if settings.DIALER_SEND_PROMPT_TEXT else build_prompt_reference_payload(task)),
+        # Dialer requires prompt_id + prompt_url on every call; prompt text is optional on top.
+        **build_prompt_reference_payload(task),
+        **({settings.DIALER_PROMPT_FIELD: prompt} if settings.DIALER_SEND_PROMPT_TEXT else {}),
+        "info": {},
         "contact_name": lead.contact_name,
         "company_name": lead.company_name,
         "objective": task.objective,
@@ -234,6 +241,11 @@ def start_call(db: Session, task: CallTask) -> dict:
             response = client.post(url, json=payload, headers=_headers())
             response.raise_for_status()
             data = response.json()
+    except httpx.HTTPStatusError as exc:
+        body = exc.response.text if exc.response is not None else ""
+        raise DialerError(
+            f"Dialer start_call failed: {exc}. Sent payload: {payload}. Response body: {body}"
+        ) from exc
     except Exception as exc:
         raise DialerError(f"Dialer start_call failed: {exc}") from exc
 
