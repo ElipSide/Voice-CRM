@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("", summary="Список промптов, использованных в запросах звонилки")
 def list_prompts(
     source: str = Query("task", pattern="^(task|attempt)$", description="Источник снапшота: task или attempt"),
-    campaign_id: int | None = Query(None, description="Фильтр по кампании"),
+    campaign_id: int | None = Query(None, description="Фильтр по группе обзвона"),
     requested_only: bool = Query(False, description="Только промпты, реально запрошенные звонилкой (для source=task)"),
     q: str | None = Query(None, description="Поиск подстроки в тексте промпта"),
     include_text: bool = Query(True, description="Включать полный текст промпта в ответ"),
@@ -27,7 +27,7 @@ def list_prompts(
 
     Каждый звонок снапшотит точный текст промпта в `call_tasks.prompt_snapshot_text`
     (и в `call_attempts.prompt_snapshot_text` для конкретных попыток). Этот endpoint
-    возвращает эти снапшоты вместе с метаданными: кампания, лид, телефон, статус и
+    возвращает эти снапшоты вместе с метаданными: группа обзвона, лид, телефон, статус и
     факт запроса промпта звонилкой.
     """
     return list_request_prompts(

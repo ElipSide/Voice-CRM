@@ -24,7 +24,7 @@ from services.retry_settings_service import get_retry_settings
 from services.declarer_service import search_declarers
 from services.prompt_service import list_request_prompts, prompt_stats
 from services.auth_service import check_credentials, set_auth_cookie, clear_auth_cookie
-from utils.datetime import utcnow, utc_naive_to_local, datetime_local_value_from_utc, min_datetime_local
+from utils.datetime import utcnow, utc_naive_to_local, local_naive_to_utc_naive, now_local, datetime_local_value_from_utc, min_datetime_local
 
 router = APIRouter()
 templates = Jinja2Templates(directory="Front/templates")
@@ -188,21 +188,6 @@ def task_name(task: CallTask) -> str:
     return lead.company_name or lead.contact_name or f"Лид #{lead.id}"
 
 
-def hourly_stats(db):
-    today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    attempts = db.query(CallAttempt).filter(CallAttempt.created_at >= today).all()
-    result = []
-    for hour in range(8, 20):
-        calls = [a for a in attempts if a.created_at and a.created_at.hour == hour]
-        done = [a for a in calls if a.status == AttemptStatus.answered.value]
-        result.append({"hour": hour, "calls": len(calls), "done": len(done)})
-    max_value = max([x["calls"] for x in result] + [1])
-    for row in result:
-        row["calls_h"] = max(4, int(row["calls"] / max_value * 120)) if row["calls"] else 4
-        row["done_h"] = max(4, int(row["done"] / max_value * 120)) if row["done"] else 4
-    return result
-
-
 
 
 def lead_stats_from_attempts(attempts: list[CallAttempt]) -> dict:
@@ -286,30 +271,79 @@ def logout():
 
 
 @router.get("/")
-def dashboard_page(request: Request):
+def dashboard_page(request: Request, date_from: str | None = None, date_to: str | None = None):
     db = new_session()
     try:
         ctx = base_context(db, request, "dashboard")
-        stats = dashboard_stats(db)
+
+        def parse_day(value: str | None) -> datetime | None:
+            if not value:
+                return None
+            try:
+                return datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                return None
+
+        today_local = now_local().replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        start_local = parse_day(date_from) or today_local
+        end_local = parse_day(date_to) or start_local
+        if end_local < start_local:
+            start_local, end_local = end_local, start_local
+        period_start = local_naive_to_utc_naive(start_local)
+        period_end = local_naive_to_utc_naive(end_local + timedelta(days=1))
+
+        if start_local == today_local and end_local == today_local:
+            period_label = "сегодня"
+        elif start_local == end_local:
+            period_label = start_local.strftime("%d.%m.%Y")
+        else:
+            period_label = f"{start_local.strftime('%d.%m')} – {end_local.strftime('%d.%m.%Y')}"
+
+        quick_dates = {
+            "today": today_local.strftime("%Y-%m-%d"),
+            "yesterday": (today_local - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "week_ago": (today_local - timedelta(days=6)).strftime("%Y-%m-%d"),
+            "month_ago": (today_local - timedelta(days=29)).strftime("%Y-%m-%d"),
+        }
+
+        stats = dashboard_stats(db, period_start, period_end)
         active_call = db.query(CallTask).filter(CallTask.status.in_([
             TaskStatus.dispatching.value,
             TaskStatus.sent_to_dialer.value,
             TaskStatus.calling.value,
         ])).order_by(CallTask.updated_at.desc()).first()
-        tasks = db.query(CallTask).order_by(CallTask.scheduled_at.asc().nullsfirst(), CallTask.id.desc()).limit(8).all()
-        recent_attempts = db.query(CallAttempt).order_by(CallAttempt.id.desc()).limit(8).all()
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).limit(6).all()
-        events = db.query(CampaignEvent).order_by(CampaignEvent.id.desc()).limit(8).all()
+        tasks = db.query(CallTask).filter(CallTask.status.in_([
+            TaskStatus.scheduled.value, TaskStatus.queued.value, TaskStatus.retry_scheduled.value,
+        ])).order_by(CallTask.scheduled_at.asc().nullsfirst(), CallTask.id.desc()).limit(8).all()
+        recent_attempts = db.query(CallAttempt).order_by(CallAttempt.id.desc()).limit(10).all()
         numbers = db.query(DialerNumber).order_by(DialerNumber.id.desc()).limit(5).all()
+
+        # «Требует действий сейчас» — агрегат для операционки: горячие лиды,
+        # перезвоны, недозвоны и перегретые номера в одном списке.
+        def _lname(lead):
+            return lead.company_name or lead.contact_name or f"Лид #{lead.id}"
+        action_items = []
+        for l in db.query(Lead).filter(Lead.status == LeadStatus.hot.value).order_by(Lead.updated_at.desc()).limit(4).all():
+            action_items.append({"tone": "green", "icon": "★", "title": f"Горячий лид: {_lname(l)}", "subtitle": (l.last_call_summary or "готов к передаче менеджеру")[:70], "badge": "hot", "badge_cls": "badge-green", "meta": "", "href": f"/leads/{l.id}/card", "btn": "Открыть"})
+        for l in db.query(Lead).filter(Lead.status == LeadStatus.callback_requested.value).order_by(Lead.updated_at.desc()).limit(3).all():
+            action_items.append({"tone": "blue", "icon": "↻", "title": f"Перезвон: {_lname(l)}", "subtitle": (l.equipment_interest or "клиент просил перезвонить")[:70], "badge": "callback", "badge_cls": "badge-blue", "meta": "", "href": f"/leads/{l.id}/card", "btn": "Открыть"})
+        for t in db.query(CallTask).filter(CallTask.status == TaskStatus.retry_scheduled.value).order_by(CallTask.scheduled_at.asc().nullsfirst()).limit(4).all():
+            action_items.append({"tone": "amber", "icon": "↻", "title": f"Недозвон: {_lname(t.lead)}", "subtitle": f"{t.attempt_count} попыток · запланирован перезвон", "badge": "retry", "badge_cls": "badge-amber", "meta": (utc_naive_to_local(t.scheduled_at).strftime("%H:%M") if t.scheduled_at else "—"), "task_id": t.id, "btn": "Позвонить"})
+        for n in db.query(DialerNumber).filter(DialerNumber.health_score < 60).order_by(DialerNumber.health_score.asc()).limit(2).all():
+            action_items.append({"tone": "red", "icon": "⚠", "title": f"Номер {n.phone} перегрет", "subtitle": f"Здоровье {n.health_score}% · {n.calls_today} звонков сегодня", "badge": "number", "badge_cls": "badge-red", "meta": "", "href": "/numbers-page", "btn": "Заменить"})
+        action_items = action_items[:7]
+
         ctx.update({
             "stats": stats,
             "active_call": active_call,
             "tasks": tasks,
             "recent_attempts": recent_attempts,
-            "campaigns": campaigns,
-            "events": events,
             "numbers": numbers,
-            "hourly": hourly_stats(db),
+            "action_items": action_items,
+            "period_label": period_label,
+            "sel_date_from": start_local.strftime("%Y-%m-%d"),
+            "sel_date_to": end_local.strftime("%Y-%m-%d"),
+            "quick_dates": quick_dates,
         })
         return templates.TemplateResponse("dashboard.html", ctx)
     finally:
@@ -372,13 +406,15 @@ def queue_page(
         else:
             query = query.order_by(CallTask.priority.desc(), CallTask.scheduled_at.asc().nullsfirst(), CallTask.id.desc())
         tasks = query.limit(300).all()
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).all()
+        campaigns = db.query(Campaign).filter(Campaign.archived_at.is_(None)).order_by(Campaign.id.desc()).all()
+        scripts = db.query(Script).filter(Script.status == "active").order_by(Script.id.desc()).all()
         status_counts = dict(db.query(CallTask.status, func.count(CallTask.id)).group_by(CallTask.status).all())
         campaign_next_slots = build_campaign_next_slots(db)
         next_slot = build_global_next_slot(db, campaign_id)
         ctx.update({
             "tasks": tasks,
             "campaigns": campaigns,
+            "scripts": scripts,
             "selected_campaign_id": campaign_id,
             "selected_status": status,
             "q": q or "",
@@ -430,17 +466,20 @@ def campaigns_page(request: Request):
     db = new_session()
     try:
         ctx = base_context(db, request, "campaigns")
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).all()
+        campaigns = db.query(Campaign).filter(Campaign.archived_at.is_(None)).order_by(Campaign.id.desc()).all()
         scripts = db.query(Script).order_by(Script.id.desc()).all()
-        campaign_rows = []
-        for c in campaigns:
-            campaign_rows.append({
+        def build_rows(items):
+            return [{
                 "item": c,
                 "leads": db.query(func.count(Lead.id)).filter(Lead.campaign_id == c.id).scalar() or 0,
                 "tasks": db.query(func.count(CallTask.id)).filter(CallTask.campaign_id == c.id).scalar() or 0,
                 "done": db.query(func.count(CallTask.id)).filter(CallTask.campaign_id == c.id, CallTask.status == TaskStatus.completed.value).scalar() or 0,
-            })
-        ctx.update({"campaigns": campaigns, "campaign_rows": campaign_rows, "scripts": scripts})
+            } for c in items]
+
+        campaign_rows = build_rows(campaigns)
+        archived_campaigns = db.query(Campaign).filter(Campaign.archived_at.isnot(None)).order_by(Campaign.archived_at.desc()).all()
+        archived_rows = build_rows(archived_campaigns)
+        ctx.update({"campaigns": campaigns, "campaign_rows": campaign_rows, "archived_rows": archived_rows, "scripts": scripts})
         return templates.TemplateResponse("campaigns.html", ctx)
     finally:
         db.close()
@@ -483,7 +522,7 @@ def leads_page(request: Request, campaign_id: int | None = None, status: str | N
         if status:
             query = query.filter(Lead.status == status)
         leads = query.order_by(Lead.id.desc()).limit(300).all()
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).all()
+        campaigns = db.query(Campaign).filter(Campaign.archived_at.is_(None)).order_by(Campaign.id.desc()).all()
         campaign_next_slots = build_campaign_next_slots(db)
         next_slot = build_global_next_slot(db, campaign_id)
         ctx.update({"leads": leads, "campaigns": campaigns, "selected_campaign_id": campaign_id, "selected_status": status, "campaign_next_slots": campaign_next_slots, "next_slot": next_slot})
@@ -572,7 +611,7 @@ def prompts_page(
             include_text=True,
             limit=300,
         )
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).all()
+        campaigns = db.query(Campaign).filter(Campaign.archived_at.is_(None)).order_by(Campaign.id.desc()).all()
         ctx.update({
             "prompts": result.get("items", []),
             "prompt_total": result.get("total", 0),
@@ -605,7 +644,7 @@ def settings_page(request: Request):
     db = new_session()
     try:
         ctx = base_context(db, request, "settings")
-        campaigns = db.query(Campaign).order_by(Campaign.id.desc()).limit(10).all()
+        campaigns = db.query(Campaign).filter(Campaign.archived_at.is_(None)).order_by(Campaign.id.desc()).limit(10).all()
         ctx.update({"campaigns": campaigns})
         return templates.TemplateResponse("settings.html", ctx)
     finally:
@@ -623,7 +662,3 @@ def stop_list_page(request: Request):
     finally:
         db.close()
 
-
-@router.get("/admin")
-def legacy_admin_page(request: Request):
-    return templates.TemplateResponse("admin.html", {"request": request})

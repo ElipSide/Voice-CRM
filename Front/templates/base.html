@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}Voice CRM{% endblock %}</title>
+  <script>(function(){var t=localStorage.getItem('crm_theme');document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');})();</script>
   <link rel="stylesheet" href="{{ base_path }}/static/css/app.css" />
   <script>window.CRM_BASE_PATH = "{{ base_path }}";</script>
   <script src="{{ base_path }}/static/js/app.js" defer></script>
@@ -25,12 +26,10 @@
       <div class="nav-group">
         <div class="nav-label">Главное</div>
         <a class="nav-item {% if active == 'dashboard' %}active{% endif %}" data-nav="dashboard" href="{{ base_path }}/"><span class="nav-icon">▦</span>Дашборд</a>
-        <a class="nav-item {% if active == 'companies' %}active{% endif %}" data-nav="companies" href="{{ base_path }}/companies-page"><span class="nav-icon">▣</span>Компании</a>
-        <a class="nav-item {% if active == 'campaigns' %}active{% endif %}" data-nav="campaigns" href="{{ base_path }}/campaigns-page"><span class="nav-icon">▶</span>Кампании</a>
+        <a class="nav-item {% if active == 'campaigns' %}active{% endif %}" data-nav="campaigns" href="{{ base_path }}/campaigns-page"><span class="nav-icon">▶</span>Группы обзвона</a>
         <a class="nav-item {% if active == 'queue' %}active{% endif %}" data-nav="queue" href="{{ base_path }}/queue"><span class="nav-icon">☷</span>Очередь{% if nav_queue_count is defined %}<span class="nav-badge">{{ nav_queue_count }}</span>{% endif %}</a>
         <a class="nav-item {% if active == 'leads' %}active{% endif %}" data-nav="leads" href="{{ base_path }}/leads-page"><span class="nav-icon">◎</span>Лиды{% if nav_hot_count is defined and nav_hot_count %}<span class="nav-badge green">{{ nav_hot_count }}</span>{% endif %}</a>
         <a class="nav-item {% if active == 'calls' %}active{% endif %}" data-nav="calls" href="{{ base_path }}/calls-page"><span class="nav-icon">↗</span>Звонки</a>
-        <a class="nav-item {% if active == 'docs' %}active{% endif %}" data-nav="docs" href="{{ base_path }}/docs-page"><span class="nav-icon">?</span>Документация</a>
       </div>
 
       <div class="nav-group">
@@ -43,7 +42,7 @@
 
       <div class="nav-group">
         <div class="nav-label">Разработка</div>
-        <a class="nav-item" href="{{ base_path }}/admin"><span class="nav-icon">◇</span>Демо HTML</a>
+        <a class="nav-item {% if active == 'docs' %}active{% endif %}" data-nav="docs" href="{{ base_path }}/docs-page"><span class="nav-icon">?</span>Документация</a>
         <a class="nav-item" href="{{ base_path }}/docs"><span class="nav-icon">{}</span>API Docs</a>
       </div>
     </nav>
@@ -62,6 +61,7 @@
       </div>
       <div class="topbar-spacer"></div>
       <div class="topbar-actions">
+        <button class="btn btn-sm theme-toggle" type="button" onclick="toggleTheme()" title="Сменить тему"><span data-theme-icon>🌙</span></button>
         <span class="live-indicator"><span class="status-dot" style="margin:0"></span>Live</span>
         {% block top_actions %}{% endblock %}
       </div>

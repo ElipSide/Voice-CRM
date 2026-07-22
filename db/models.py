@@ -128,6 +128,8 @@ class Campaign(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     paused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Архив: группа скрыта из списков, но вся история сохранена.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -200,7 +202,11 @@ class CallTask(Base):
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
     phone: Mapped[str] = mapped_column(String(50), index=True)
     objective: Mapped[str] = mapped_column(Text)
+    # Персональный скрипт задачи: если задан, промпт берётся из него,
+    # а не из скрипта группы обзвона.
+    script_id: Mapped[int | None] = mapped_column(ForeignKey("scripts.id"), nullable=True)
     info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    info_vars: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default=TaskStatus.created.value, index=True)
     priority: Mapped[str] = mapped_column(String(50), default=Priority.normal.value, index=True)
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
@@ -218,6 +224,7 @@ class CallTask(Base):
 
     campaign: Mapped[Campaign] = relationship(back_populates="tasks")
     lead: Mapped[Lead] = relationship(back_populates="tasks")
+    script: Mapped[Script | None] = relationship()
     attempts: Mapped[list["CallAttempt"]] = relationship(back_populates="task")
     results: Mapped[list["CallResult"]] = relationship(back_populates="task")
 

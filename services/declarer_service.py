@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from config import settings
 from utils.phone import normalize_phone
+from utils.okved import okved_activity
 
 
 def _build_url_from_parts() -> str | None:
@@ -166,6 +167,7 @@ def declarer_to_dict(row: Any, full: bool = False) -> dict:
         "phone": extract_phone(contacts_json),
         "address": _stringify(address_json),
         "okved": mapping.get("okved"),
+        "activity": okved_activity(mapping.get("okved")),
         "opf": _stringify(opf_json),
         "state": _stringify(state_json),
         "source_table": mapping.get("source_table"),

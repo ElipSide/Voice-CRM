@@ -13,6 +13,10 @@ app = FastAPI(title="Mock Dialer")
 class StartCallRequest(BaseModel):
     # Minimal production-compatible payload
     phone: str
+    # Current CRM payload: prompt reference + info variables
+    prompt_id: str | None = None
+    prompt_url: str | None = None
+    info: dict | None = None
     # Optional fields for extended local tests
     external_task_id: str | None = None
     campaign_id: str | None = None
@@ -70,12 +74,15 @@ async def send_finished_webhook(payload: StartCallRequest, call_id: str):
             print(f"Webhook delivery failed: {exc}")
 
 
+@app.post("/routing/voice_bot/start_call")
 @app.post("/routing/icall/make_call")
 @app.post("/api/calls/start")
 async def start_call(data: StartCallRequest, background_tasks: BackgroundTasks):
     call_id = f"mock_{uuid.uuid4().hex[:12]}"
     background_tasks.add_task(send_finished_webhook, data, call_id)
-    return {"status": "success", "phone": data.phone, "call_id": call_id}
+    # Production voice_bot endpoint answers {"status": "calling", "uuid": ...};
+    # "success" is kept for the legacy paths.
+    return {"status": "calling", "uuid": call_id, "phone": data.phone, "call_id": call_id}
 
 
 @app.post("/api/calls/{call_id}/cancel")

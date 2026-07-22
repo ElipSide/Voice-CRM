@@ -4,8 +4,9 @@
 {% block page_subtitle %}Добавление номеров, расписание, ручной запуск и удаление задач{% endblock %}
 {% block top_actions %}
 <button class="btn btn-primary" onclick="openModal('addQueueModal')">+ Добавить в очередь</button>
+<button class="btn" onclick="openModal('importCsvModal')">⭳ Импорт CSV</button>
 <button class="btn" onclick="openModal('queueSettingsModal')">⚙ Настройки очереди</button>
-<a class="btn" href="{{ base_path }}/campaigns-page">Кампании</a>
+<a class="btn" href="{{ base_path }}/campaigns-page">Группы обзвона</a>
 {% endblock %}
 {% block content %}
 <style>
@@ -13,6 +14,17 @@
   th.sortable:hover { text-decoration: underline; }
   th.sortable .sort-arrow { margin-left: 3px; opacity: 0.9; }
   .queue-search { margin-left: auto; min-width: 260px; }
+  .kv-row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .kv-row .kv-key { flex: 0 0 38%; }
+  .kv-row .kv-value { flex: 1; }
+  /* Широкая модалка добавления: контент раскладывается без внутреннего скролла */
+  #addQueueModal .modal { width: min(1240px, calc(100vw - 40px)); }
+  #addQueueModal .declarer-results { max-height: 300px; }
+  .extra-fields { grid-column: 1 / -1; border: 1px solid rgba(128,128,128,.25); border-radius: 8px; padding: 0; }
+  .extra-fields > summary { cursor: pointer; user-select: none; padding: 10px 12px; font-weight: 600; font-size: 13px; opacity: .85; }
+  .extra-fields > summary:hover { opacity: 1; }
+  .extra-fields[open] > summary { border-bottom: 1px solid rgba(128,128,128,.2); }
+  .extra-fields-grid { padding: 12px; }
 </style>
 {% macro sarrow(col) %}{% if selected_sort == col %}<span class="sort-arrow">{{ '▼' if selected_dir == 'desc' else '▲' }}</span>{% endif %}{% endmacro %}
 <script>
@@ -44,7 +56,7 @@
     {% endfor %}
   </div>
   <form class="filters" onsubmit="event.preventDefault(); searchQueue(this)">
-    <select name="campaign_id" onchange="searchQueue(this.form)"><option value="">Все кампании</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+    <select name="campaign_id" onchange="searchQueue(this.form)"><option value="">Все группы обзвона</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
     <input class="queue-search" name="q" value="{{ q }}" placeholder="Поиск по всем колонкам: ID, контрагент, телефон, цель, статус…" />
     <button class="btn" type="submit">Найти</button><a class="btn btn-ghost" href="{{ base_path }}/queue">Сброс</a>
   </form>
@@ -65,7 +77,7 @@
     <tbody>
     {% for t in tasks %}<tr>
       <td class="mono">{{ t.id }}</td>
-      <td><a class="row-title" href="{{ base_path }}/leads/{{ t.lead_id }}/card">{{ t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id) }}</a><div class="row-sub">{{ t.campaign.name if t.campaign else ('Кампания #' ~ t.campaign_id) }} · {{ t.lead.region or '—' }}</div></td>
+      <td><a class="row-title" href="{{ base_path }}/leads/{{ t.lead_id }}/card">{{ t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id) }}</a><div class="row-sub">{{ t.campaign.name if t.campaign else ('Группа обзвона #' ~ t.campaign_id) }} · {{ t.lead.region or '—' }}</div></td>
       <td class="mono">{{ t.phone }}</td>
       <td>{{ t.objective|short(120) }}</td>
       <td><span class="badge {{ t.priority|badge_class }}">{{ t.priority|status_label }}</span></td>
@@ -92,10 +104,18 @@
     <form id="addQueueForm" onsubmit="event.preventDefault(); addToQueueForm(this)">
       <div class="modal-body">
         <div class="radio-tabs">
-          <label class="radio-card active-option"><input type="radio" name="mode" value="simple" checked onchange="toggleQueueMode('simple'); refreshNextSlotForQueue()"><strong>Быстрый звонок</strong><span>Только номер, без выбора компании.</span></label>
+          <label class="radio-card active-option"><input type="radio" name="mode" value="simple" checked onchange="toggleQueueMode('simple'); refreshNextSlotForQueue()"><strong>Номер</strong><span>Номер вручную + выбор группы обзвона.</span></label>
           <label class="radio-card"><input type="radio" name="mode" value="campaign" onchange="toggleQueueMode('campaign'); refreshNextSlotForQueue()"><strong>Компании</strong><span>Выберите компанию из базы и настройте звонок.</span></label>
         </div>
         <div class="modal-grid">
+          <div class="field full" data-queue-mode="simple">
+            <div class="field-header"><label class="form-label">Группа обзвона</label></div>
+            <select name="campaign_id">
+              <option value="">⚡ Быстрая очередь — одиночные номера</option>
+              {% for c in campaigns if c.name != 'Быстрая очередь' %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+            <div class="field-hint">Куда включить номер: общая быстрая очередь или конкретная группа обзвона (со своим скриптом, лимитами и историей).</div>
+          </div>
 <div data-queue-mode="campaign" class="hidden field full declarer-picker">
             <div class="field-header with-action">
               <label class="form-label">Компания из базы declarers</label>
@@ -107,11 +127,11 @@
             <div class="company-picker-layout">
               <div class="company-picker-left">
                 <div class="inline-actions">
-                  <input data-declarer-search placeholder="Поиск: название, ИНН, регион" autocomplete="off" oninput="filterDeclarerCompanies(this)" />
-                  <button class="btn" type="button" onclick="searchDeclarersForQueue(this)">Найти</button>
+                  <input data-declarer-search placeholder="Фильтр: название, ИНН, регион, деятельность" autocomplete="off" oninput="filterDeclarerCompanies(this)" />
+                  <button class="btn" type="button" onclick="searchDeclarersForQueue(this)">Искать в базе</button>
                   <button class="btn btn-ghost" type="button" onclick="clearDeclarerSelection(this)">Очистить</button>
                 </div>
-                <div class="field-hint">В разделе “Компании” показывается весь список. Поиск фильтрует уже загруженные компании прямо в списке.</div>
+                <div class="field-hint">Список загружается сразу. Ввод фильтрует его мгновенно; «Искать в базе» — полный поиск по всем компаниям.</div>
                 <div class="declarer-results hidden" data-declarer-results></div>
               </div>
               <div class="company-picker-right">
@@ -126,35 +146,25 @@
           <div class="field">
             <div class="field-header"><label class="form-label">Телефон</label></div>
             <input name="phone" placeholder="Телефон для звонка" required />
+            <div class="field-hint hidden" data-queue-mode="campaign">Подставляется автоматически при выборе компании.</div>
           </div>
 
           <div class="field">
             <div class="field-header with-action"><label class="form-label">Дата и время</label><button class="field-action" type="button" onclick="refreshNextSlotForQueue(true)">Авто +5 мин</button></div>
             <input name="scheduled_at" type="datetime-local" data-autofill-next-slot min="{{ min_datetime_local }}" />
-            <div class="field-hint">По умолчанию ставится через 5 минут после последнего запланированного звонка. Время указывается в {{ timezone_label }}.</div>
-          </div>
-
-          <div data-queue-mode="campaign" class="hidden field">
-            <div class="field-header"><label class="form-label">Компания / контрагент</label></div>
-            <input name="company_name" placeholder="ООО АгроТехника" />
-          </div>
-
-          <div data-queue-mode="campaign" class="hidden field">
-            <div class="field-header"><label class="form-label">Контакт</label></div>
-            <input name="contact_name" placeholder="Иван" />
-          </div>
-
-          <div data-queue-mode="campaign" class="hidden field">
-            <div class="field-header"><label class="form-label">Регион</label></div>
-            <input name="region" placeholder="Краснодарский край" />
+            <div class="field-hint">По умолчанию — через 5 минут после последнего звонка ({{ timezone_label }}).</div>
           </div>
 
           <div class="field">
-            <div class="field-header"><label class="form-label">Оборудование</label></div>
-            <input name="equipment_interest" placeholder="зерносушилка / сепаратор" />
+            <div class="field-header"><label class="form-label">Скрипт (промпт звонка)</label></div>
+            <select name="script_id">
+              <option value="">Скрипт группы обзвона (по умолчанию)</option>
+              {% for s in scripts %}<option value="{{ s.id }}">{{ s.name }} · {{ s.version }}</option>{% endfor %}
+            </select>
+            <div class="field-hint">Если выбран — этот промпт используется вместо скрипта группы. Без выбора действует обычный приоритет: скрипт группы → цель звонка.</div>
           </div>
 
-          <div class="field full">
+          <div class="field">
             <div class="field-header"><label class="form-label">Приоритет</label></div>
             <div class="toggle-group" data-toggle-group>
               <label class="toggle-option active"><input type="radio" name="priority" value="normal" checked><span>Обычный</span></label>
@@ -168,11 +178,42 @@
             <textarea name="objective" placeholder="Предложить оборудование и выяснить интерес, бюджет, сроки и ЛПР"></textarea>
           </div>
 
-          <div class="full field">
-            <div class="field-header"><label class="form-label">Доп. информация для промпта</label></div>
-            <textarea name="info" placeholder="Дополнительный контекст, который нужно учесть в промпте звонка"></textarea>
-            <div class="field-hint">Передаётся в промпт звонилки отдельным блоком «Дополнительная информация».</div>
-          </div>
+          <details class="full extra-fields">
+            <summary>Дополнительно: контакт, оборудование, данные для промпта</summary>
+            <div class="modal-grid extra-fields-grid">
+              <div class="field">
+                <div class="field-header"><label class="form-label">Компания / контрагент</label></div>
+                <input name="company_name" placeholder="Заполняется при выборе компании" />
+              </div>
+
+              <div class="field">
+                <div class="field-header"><label class="form-label">Контакт</label></div>
+                <input name="contact_name" placeholder="Иван" />
+              </div>
+
+              <div class="field">
+                <div class="field-header"><label class="form-label">Регион</label></div>
+                <input name="region" placeholder="Заполняется при выборе компании" />
+              </div>
+
+              <div class="field">
+                <div class="field-header"><label class="form-label">Оборудование</label></div>
+                <input name="equipment_interest" placeholder="зерносушилка / сепаратор" />
+              </div>
+
+              <div class="full field">
+                <div class="field-header"><label class="form-label">Доп. информация для промпта</label></div>
+                <textarea name="info" placeholder="Дополнительный контекст, который нужно учесть в промпте звонка"></textarea>
+                <div class="field-hint">Передаётся в промпт звонилки отдельным блоком «Дополнительная информация».</div>
+              </div>
+
+              <div class="full field">
+                <div class="field-header with-action"><label class="form-label">Данные для звонилки (info)</label><button class="field-action" type="button" onclick="addInfoVarRow()">+ добавить поле</button></div>
+                <div id="infoVarsRows"></div>
+                <div class="field-hint">Пары ключ→значение (например: <code>name</code>→Иван, <code>product</code>→зерносушилка, <code>volume</code>→200 т). Передаются звонилке в объекте <code>info</code>.</div>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
       <div class="modal-footer"><button class="btn" type="button" onclick="closeModal('addQueueModal')">Отмена</button><button class="btn btn-primary" type="submit">Добавить</button></div>
@@ -180,6 +221,92 @@
   </div>
 </div>
 
+
+<div class="modal-backdrop" id="importCsvModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div><div class="modal-title">Импорт CSV в очередь</div><div class="modal-sub">Загрузите файл со списком компаний — очередь создастся сразу</div></div>
+      <button class="btn modal-close" onclick="closeModal('importCsvModal')" type="button">×</button>
+    </div>
+    <form id="importCsvForm" onsubmit="event.preventDefault(); importCsvForm(this)">
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="full field">
+            <div class="field-header"><label class="form-label">Файл CSV</label></div>
+            <input type="file" name="file" accept=".csv,text/csv" required />
+            <div class="field-hint">Колонки распознаются автоматически: телефон, компания, ИНН, регион, адрес. Остальные колонки (например «Культуры-объемы», «Сегмент») уйдут в промпт и в данные для звонилки. Строки без телефона, дубли и номера из стоп-листа пропускаются.</div>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Куда добавить</label></div>
+            <select name="campaign_id" onchange="toggleImportNewGroup(this)">
+              <option value="">➕ Создать новую группу обзвона</option>
+              {% for c in campaigns %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
+
+          <div class="field" data-import-new>
+            <div class="field-header"><label class="form-label">Название новой группы</label></div>
+            <input name="new_campaign_name" placeholder="Например: Аграрии Краснодар — июль" />
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Скрипт (промпт)</label></div>
+            <select name="script_id">
+              <option value="">Скрипт группы обзвона</option>
+              {% for s in scripts %}<option value="{{ s.id }}">{{ s.name }} · {{ s.version }}</option>{% endfor %}
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Приоритет</label></div>
+            <select name="priority">
+              <option value="normal">Обычный</option>
+              <option value="high">Высокий</option>
+              <option value="low">Низкий</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Начать обзвон с</label></div>
+            <input name="start_at" type="datetime-local" min="{{ min_datetime_local }}" />
+            <div class="field-hint">Пусто — через 5 минут. Время в {{ timezone_label }}.</div>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Интервал между звонками, мин</label></div>
+            <input name="interval_minutes" type="number" value="2" min="0" max="600" />
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Телефоны в строке</label></div>
+            <select name="phone_mode">
+              <option value="first">Только первый номер</option>
+              <option value="all">Все номера компании</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="field-header"><label class="form-label">Запустить сразу</label></div>
+            <label class="mini-check"><input type="checkbox" name="start_now"> Поставить задачи в работу после импорта</label>
+            <div class="field-hint">Без галочки задачи создадутся со статусом «Запланирован» — запустите группу вручную.</div>
+          </div>
+
+          <div class="full field">
+            <div class="field-header"><label class="form-label">Цель звонка (для всех строк)</label></div>
+            <textarea name="objective" placeholder="Пусто — цель подставится автоматически по данным лида"></textarea>
+          </div>
+
+          <div class="full" data-import-result style="display:none"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" type="button" onclick="closeModal('importCsvModal')">Закрыть</button>
+        <button class="btn btn-primary" type="submit" data-import-submit>Импортировать</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="queueSettingsModal">
   <div class="modal">
@@ -196,7 +323,7 @@
           <div class="field full">
             <div class="field-header"><label class="form-label">Максимум попыток</label></div>
             <input name="max_attempts" type="number" min="1" max="20" value="{{ retry_settings.max_attempts }}" />
-            <div class="field-hint">После достижения лимита лид закрывается как “Закрыт”. Для кампаний с собственным лимитом используется лимит кампании.</div>
+            <div class="field-hint">После достижения лимита лид закрывается как “Закрыт”. Для групп обзвона с собственным лимитом используется лимит группы обзвона.</div>
           </div>
 
           {% for status, rule in retry_settings.rules.items() %}

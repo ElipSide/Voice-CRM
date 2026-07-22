@@ -40,7 +40,7 @@ def run():
         if not campaign:
             campaign = Campaign(
                 name="Продажа оборудования — демо",
-                description="Демо-кампания для проверки очереди, webhook и интерфейса управления",
+                description="Демо-группа обзвона для проверки очереди, webhook и интерфейса управления",
                 script_id=script.id,
                 status=CampaignStatus.active.value,
                 max_attempts=5,
@@ -51,12 +51,15 @@ def run():
             db.commit()
             db.refresh(campaign)
 
+        # scheduled_at намеренно не задаём: create_lead_with_task трактует naive
+        # datetime как локальное время кампании и отклоняет прошедшее — пусть
+        # CRM сама подберёт ближайшие свободные слоты.
         demo_leads = [
-            LeadCreate(campaign_id=campaign.id, company_name="ООО АгроТехника", contact_name="Иван", phone="+79990000001", region="Краснодарский край", equipment_interest="зерносушилка", priority="high", scheduled_at=datetime.utcnow() - timedelta(minutes=25)),
-            LeadCreate(campaign_id=campaign.id, company_name="КФХ Петров", contact_name="Пётр", phone="+79990000002", region="Воронежская область", equipment_interest="очистительное оборудование", priority="normal", scheduled_at=datetime.utcnow() + timedelta(minutes=15)),
-            LeadCreate(campaign_id=campaign.id, company_name="ИП Сидоров", contact_name="Александр", phone="+79990000003", region="Ростовская область", equipment_interest="зерносушилка", priority="normal", scheduled_at=datetime.utcnow() + timedelta(hours=1)),
-            LeadCreate(campaign_id=campaign.id, company_name="ООО Урожай", contact_name="Марина", phone="+79990000004", region="Ставрополь", equipment_interest="транспортер", priority="low", scheduled_at=datetime.utcnow() + timedelta(hours=2)),
-            LeadCreate(campaign_id=campaign.id, company_name="КФХ Захаров", contact_name="Николай", phone="+79990000005", region="Тамбовская область", equipment_interest="зерносушилка", priority="high", scheduled_at=datetime.utcnow()),
+            LeadCreate(campaign_id=campaign.id, company_name="ООО АгроТехника", contact_name="Иван", phone="+79990000001", region="Краснодарский край", equipment_interest="зерносушилка", priority="high"),
+            LeadCreate(campaign_id=campaign.id, company_name="КФХ Петров", contact_name="Пётр", phone="+79990000002", region="Воронежская область", equipment_interest="очистительное оборудование", priority="normal"),
+            LeadCreate(campaign_id=campaign.id, company_name="ИП Сидоров", contact_name="Александр", phone="+79990000003", region="Ростовская область", equipment_interest="зерносушилка", priority="normal"),
+            LeadCreate(campaign_id=campaign.id, company_name="ООО Урожай", contact_name="Марина", phone="+79990000004", region="Ставрополь", equipment_interest="транспортер", priority="low"),
+            LeadCreate(campaign_id=campaign.id, company_name="КФХ Захаров", contact_name="Николай", phone="+79990000005", region="Тамбовская область", equipment_interest="зерносушилка", priority="high"),
         ]
         created_leads = []
         for lead_data in demo_leads:

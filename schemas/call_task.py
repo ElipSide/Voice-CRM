@@ -2,16 +2,6 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class CallTaskCreate(BaseModel):
-    campaign_id: int
-    lead_id: int
-    phone: str
-    objective: str
-    info: str | None = None
-    priority: str = "normal"
-    scheduled_at: datetime | None = None
-
-
 class AddToQueueRequest(BaseModel):
     """Create a lead + call task directly from the Queue page.
 
@@ -30,7 +20,9 @@ class AddToQueueRequest(BaseModel):
     region: str | None = None
     equipment_interest: str | None = None
     objective: str | None = None
+    script_id: int | None = None
     info: str | None = None
+    info_vars: dict[str, str] | None = None
     priority: str = "normal"
     scheduled_at: datetime | None = None
 
@@ -45,7 +37,9 @@ class CallTaskOut(BaseModel):
     lead_id: int
     phone: str
     objective: str
+    script_id: int | None = None
     info: str | None = None
+    info_vars: dict | None = None
     status: str
     priority: str
     scheduled_at: datetime | None

@@ -78,7 +78,7 @@ def start_call_task(self, call_task_id: int):
         task.lead.attempts_count = max(task.lead.attempts_count or 0, task.attempt_count)
         task.lead.last_call_at = utcnow()
 
-        # Быстрая очередь работает по тем же правилам, что и обычные кампании.
+        # Быстрая очередь работает по тем же правилам, что и обычные группы обзвона.
         # После отправки звонка задача ждёт финальный webhook и потом либо завершается,
         # либо получает retry_scheduled по настройкам повторов.
         task.status = TaskStatus.sent_to_dialer.value

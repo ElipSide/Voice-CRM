@@ -22,7 +22,7 @@
 <div class="panel">
   <div class="panel-header"><div class="panel-title">Список компаний</div><div class="panel-sub">{{ items|length }} найдено</div></div>
   <div class="table-wrap"><table>
-    <thead><tr><th>ID</th><th>Компания</th><th>ИНН / ОГРН</th><th>Регион</th><th>Телефон</th><th>ОКВЭД</th><th>Адрес</th><th>Действия</th></tr></thead>
+    <thead><tr><th>ID</th><th>Компания</th><th>ИНН / ОГРН</th><th>Регион</th><th>Телефон</th><th>Деятельность (ОКВЭД)</th><th>Адрес</th><th>Действия</th></tr></thead>
     <tbody>
     {% for item in items %}
     <tr>
@@ -31,7 +31,7 @@
       <td><div class="mono">{{ item.inn }}</div><div class="row-sub mono">{{ item.ogrn or '—' }}</div></td>
       <td>{{ item.region or '—' }}</td>
       <td class="mono">{{ item.phone or '—' }}</td>
-      <td>{{ item.okved or '—' }}</td>
+      <td>{{ item.activity or item.okved or '—' }}</td>
       <td>{{ item.address|short(140) }}</td>
       <td class="actions">
         <a class="btn btn-sm btn-primary" href="{{ base_path }}/queue?company_id={{ item.id }}">В очередь</a>

@@ -7,7 +7,7 @@
 <div class="panel">
   <div class="panel-header"><div class="panel-title">Список лидов</div><div class="panel-sub">{{ leads|length }} показано</div></div>
   <form class="filters" onsubmit="event.preventDefault(); submitFilters(this)">
-    <select name="campaign_id"><option value="">Все кампании</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+    <select name="campaign_id"><option value="">Все группы обзвона</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
     <select name="status"><option value="">Все статусы</option>{% for s in ['queued','in_progress','interested','hot','not_interested','callback_requested','do_not_call','dead','invalid','transferred_to_manager'] %}<option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s|status_label }}</option>{% endfor %}</select>
     <button class="btn" type="submit">Фильтр</button><a class="btn btn-ghost" href="{{ base_path }}/leads-page">Сброс</a>
   </form>
@@ -16,7 +16,7 @@
     <tbody>
     {% for l in leads %}<tr>
       <td class="mono">{{ l.id }}</td>
-      <td><a class="row-title" href="{{ base_path }}/leads/{{ l.id }}/card">{{ l.company_name or l.contact_name or ('Лид #' ~ l.id) }}</a><div class="row-sub">Кампания #{{ l.campaign_id }}</div></td>
+      <td><a class="row-title" href="{{ base_path }}/leads/{{ l.id }}/card">{{ l.company_name or l.contact_name or ('Лид #' ~ l.id) }}</a><div class="row-sub">Группа обзвона #{{ l.campaign_id }}</div></td>
       <td class="mono">{{ l.phone }}</td><td>{{ l.equipment_interest or '—' }}</td><td>{{ l.region or '—' }}</td>
       <td><span class="badge {{ l.status|badge_class }}">{{ l.status|status_label }}</span></td>
       <td>{% if l.last_call_status %}<span class="badge {{ l.last_call_status|badge_class }}">{{ l.last_call_status|status_label }}</span><div class="row-sub mono">{{ l.last_result_at|dt }}</div>{% else %}—{% endif %}</td>
@@ -33,7 +33,7 @@
     <div class="modal-header"><div><div class="modal-title">Добавить лида</div><div class="modal-sub">После сохранения CRM создаст задачу звонка в очереди</div></div><button class="btn modal-close" onclick="closeModal('createLeadModal')" type="button">×</button></div>
     <form id="createLeadForm" onsubmit="event.preventDefault(); createLeadForm(this)">
       <div class="modal-body"><div class="modal-grid">
-        <div class="full field"><div class="field-header"><label class="form-label">Кампания</label></div><select name="campaign_id" required onchange="refreshNextSlotForLead()"><option value="">Кампания</option>{% for c in campaigns %}<option value="{{ c.id }}" data-next-slot="{{ campaign_next_slots.get(c.id, next_slot) }}">{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="full field"><div class="field-header"><label class="form-label">Группа обзвона</label></div><select name="campaign_id" required onchange="refreshNextSlotForLead()"><option value="">— выберите группу обзвона —</option>{% for c in campaigns %}<option value="{{ c.id }}" data-next-slot="{{ campaign_next_slots.get(c.id, next_slot) }}">{{ c.name }}</option>{% endfor %}</select></div>
         <div class="field"><div class="field-header"><label class="form-label">Телефон</label></div><input name="phone" placeholder="79130900490" required /></div>
         <div class="field"><div class="field-header with-action"><label class="form-label">Дата и время</label><button class="field-action" type="button" onclick="refreshNextSlotForLead(true)">Авто +5 мин</button></div><input name="scheduled_at" type="datetime-local" data-autofill-next-slot min="{{ min_datetime_local }}" /><div class="field-hint">Автоматически предлагается следующий свободный слот. Время указывается в {{ timezone_label }}.</div></div>
         <div class="field"><div class="field-header"><label class="form-label">Компания</label></div><input name="company_name" placeholder="ООО АгроТехника" /></div>

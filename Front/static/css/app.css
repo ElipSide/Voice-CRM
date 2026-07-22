@@ -1,5 +1,39 @@
 
+/* Светлая тема — по умолчанию (совпадает с шаблоном) */
 :root {
+  --bg: #f3f4f6;
+  --bg2: #ffffff;
+  --bg3: #f6f7f9;
+  --bg4: #eceef1;
+  --border: #e1e3e8;
+  --border2: #c9cdd4;
+  --text: #1c1e21;
+  --text2: #45494f;
+  --text3: #83898f;
+  --green: #1e8e3e;
+  --green-dim: #e6f4ea;
+  --green-text: #176a34;
+  --amber: #f0a500;
+  --amber-dim: #fdf3d7;
+  --amber-text: #8f6400;
+  --red: #d93025;
+  --red-dim: #fdecea;
+  --red-text: #b3261e;
+  --blue: #1a73e8;
+  --blue-dim: #e8f0fe;
+  --blue-text: #185abc;
+  --purple: #7c4dcc;
+  --purple-dim: #f1eafb;
+  --purple-text: #6836b8;
+  --accent: #1e8e3e;
+  --r: 6px;
+  --r2: 10px;
+  --shadow: 0 18px 60px rgba(15, 23, 42, .16);
+  color-scheme: light;
+}
+
+/* Тёмная тема — включается переключателем в шапке */
+:root[data-theme="dark"] {
   --bg: #0e0f11;
   --bg2: #151618;
   --bg3: #1c1e21;
@@ -25,9 +59,8 @@
   --purple-dim: #2a1f3d;
   --purple-text: #c58af9;
   --accent: #34a853;
-  --r: 6px;
-  --r2: 10px;
   --shadow: 0 18px 60px rgba(0,0,0,.28);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }
@@ -38,7 +71,6 @@ body {
   font-size: 13px;
   line-height: 1.5;
   min-height: 100vh;
-  color-scheme: dark;
 }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font-family: inherit; }
@@ -528,3 +560,64 @@ input:-webkit-autofill, textarea:-webkit-autofill, select:-webkit-autofill { -we
 .compact-metrics .metric {
   min-height: 96px;
 }
+
+/* ==========================================================================
+   Светлая тема: переопределения для поверхностей, свёрстанных под тёмный фон.
+   Тёмная тема ([data-theme="dark"]) использует исходные стили выше.
+   ========================================================================== */
+:root:not([data-theme="dark"]) input:not([type]),
+:root:not([data-theme="dark"]) input[type="text"],
+:root:not([data-theme="dark"]) input[type="tel"],
+:root:not([data-theme="dark"]) input[type="email"],
+:root:not([data-theme="dark"]) input[type="search"],
+:root:not([data-theme="dark"]) input[type="number"],
+:root:not([data-theme="dark"]) input[type="datetime-local"],
+:root:not([data-theme="dark"]) input[type="time"],
+:root:not([data-theme="dark"]) input[type="date"],
+:root:not([data-theme="dark"]) select,
+:root:not([data-theme="dark"]) textarea {
+  background-image: none;
+  background-color: #ffffff;
+  border: 1px solid var(--border2);
+  box-shadow: inset 0 1px 2px rgba(15,23,42,.05);
+}
+:root:not([data-theme="dark"]) select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--text2) 50%), linear-gradient(135deg, var(--text2) 50%, transparent 50%);
+  background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 13px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+:root:not([data-theme="dark"]) input::placeholder,
+:root:not([data-theme="dark"]) textarea::placeholder { color: #9aa1ab; opacity: 1; }
+:root:not([data-theme="dark"]) input:hover,
+:root:not([data-theme="dark"]) select:hover,
+:root:not([data-theme="dark"]) textarea:hover { border-color: var(--text3); filter: none; }
+:root:not([data-theme="dark"]) input:focus,
+:root:not([data-theme="dark"]) select:focus,
+:root:not([data-theme="dark"]) textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(30,142,62,.15); }
+:root:not([data-theme="dark"]) input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+:root:not([data-theme="dark"]) input[type="date"]::-webkit-calendar-picker-indicator,
+:root:not([data-theme="dark"]) input[type="time"]::-webkit-calendar-picker-indicator { filter: none; }
+
+:root:not([data-theme="dark"]) .info-chip { background: var(--bg3); border-color: var(--border2); }
+:root:not([data-theme="dark"]) .active-call { background: linear-gradient(90deg, var(--blue-dim), var(--bg2)); border-color: rgba(26,115,232,.35); }
+:root:not([data-theme="dark"]) .radio-card,
+:root:not([data-theme="dark"]) .toggle-option { background: var(--bg3); border-color: var(--border2); }
+:root:not([data-theme="dark"]) .company-card { background: var(--bg3); border-color: var(--border2); }
+:root:not([data-theme="dark"]) .company-card:hover,
+:root:not([data-theme="dark"]) .company-card.selected { background: var(--green-dim); border-color: var(--green); }
+:root:not([data-theme="dark"]) tr:hover td { background: rgba(15,23,42,.03); }
+:root:not([data-theme="dark"]) .nav-icon { background: rgba(15,23,42,.06); }
+:root:not([data-theme="dark"]) .filters,
+:root:not([data-theme="dark"]) .modal-footer { background: var(--bg3); }
+:root:not([data-theme="dark"]) .prompt-details { background: var(--bg3); }
+
+:root:not([data-theme="dark"]) .auth-card { background: #ffffff; border-color: var(--border); box-shadow: 0 24px 90px rgba(15,23,42,.18); }
+:root:not([data-theme="dark"]) .auth-form input[type="password"],
+:root:not([data-theme="dark"]) .auth-form input[type="text"],
+:root:not([data-theme="dark"]) .auth-form input[name="password"],
+:root:not([data-theme="dark"]) .auth-form input[name="login"] { background: #ffffff; border-color: var(--border2); }
+:root:not([data-theme="dark"]) .auth-error { color: var(--red-text); background: var(--red-dim); border-color: rgba(217,48,37,.3); }
+
+/* Кликабельные строки таблиц (открытие пульта группы по клику) */
+tr.row-click { cursor: pointer; }

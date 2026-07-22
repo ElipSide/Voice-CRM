@@ -41,12 +41,13 @@ def build_prompt(task: CallTask) -> str:
     """Build prompt for the dialer from CRM data.
 
     Priority:
-    1. active campaign script prompt_text;
-    2. task objective;
-    3. default prompt from .env.
+    1. task's own script (chosen when the task was added to the queue);
+    2. campaign script prompt_text;
+    3. task objective;
+    4. default prompt from .env.
     """
     campaign: Campaign | None = task.campaign
-    script: Script | None = campaign.script if campaign else None
+    script: Script | None = task.script or (campaign.script if campaign else None)
 
     if script and script.prompt_text and script.prompt_text.strip():
         prompt = script.prompt_text.strip()
@@ -106,7 +107,7 @@ def build_prompt_reference_payload(task: CallTask) -> dict:
     prompt_id = str(task.id)
     return {
         settings.DIALER_PROMPT_ID_FIELD: prompt_id,
-        settings.DIALER_PROMPT_URL_FIELD: f"{settings.APP_BASE_URL.rstrip()}/api/dialer/prompts/{prompt_id}",
+        settings.DIALER_PROMPT_URL_FIELD: f"{settings.APP_BASE_URL.rstrip('/')}/api/dialer/prompts/{prompt_id}",
     }
 
 
@@ -123,7 +124,7 @@ def build_start_call_payload(db: Session, task: CallTask) -> dict:
     payload = {"phone": _clean_phone(task.phone)}
     # Dialer requires prompt_id + prompt_url references and an info object on every call.
     payload.update(build_prompt_reference_payload(task))
-    payload["info"] = {}
+    payload["info"] = task.info_vars or {}
     if settings.DIALER_SEND_PROMPT_TEXT:
         payload[settings.DIALER_PROMPT_FIELD] = prompt
     return payload
@@ -150,7 +151,7 @@ def build_extended_start_call_payload(db: Session, task: CallTask) -> dict:
         # Dialer requires prompt_id + prompt_url on every call; prompt text is optional on top.
         **build_prompt_reference_payload(task),
         **({settings.DIALER_PROMPT_FIELD: prompt} if settings.DIALER_SEND_PROMPT_TEXT else {}),
-        "info": {},
+        "info": task.info_vars or {},
         "contact_name": lead.contact_name,
         "company_name": lead.company_name,
         "objective": task.objective,

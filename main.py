@@ -3,7 +3,6 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
-from sqlalchemy import inspect, text
 from starlette.types import ASGIApp, Scope, Receive, Send
 from config import settings
 from services.auth_service import AuthMiddleware
@@ -61,7 +60,7 @@ OPENAPI_TAGS = [
     },
     {
         "name": "campaigns",
-        "description": "Кампании обзвона: создание, запуск, пауза, продолжение, остановка и настройки лимитов.",
+        "description": "Группы обзвона: создание, запуск, пауза, продолжение, остановка и настройки лимитов.",
     },
     {
         "name": "leads",
@@ -202,16 +201,13 @@ app.include_router(declarers.router, prefix="/api/declarers", tags=["declarers"]
 def ensure_schema():
     """Lightweight idempotent migrations for create_all-managed schema.
 
-    create_all() does not add new columns to existing tables, so add them by
-    hand here. Works for both SQLite and PostgreSQL.
+    create_all() does not add new columns to existing tables. init_db.py keeps
+    the single source of truth for hand-rolled migrations, so reuse it here to
+    cover installations that start the app without running init_db.py first.
     """
-    inspector = inspect(engine)
-    if "call_tasks" not in inspector.get_table_names():
-        return
-    columns = {col["name"] for col in inspector.get_columns("call_tasks")}
-    if "info" not in columns:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE call_tasks ADD COLUMN info TEXT"))
+    from init_db import add_missing_columns
+
+    add_missing_columns()
 
 
 @app.on_event("startup")

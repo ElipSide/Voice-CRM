@@ -1,26 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Кампании — Voice CRM{% endblock %}
-{% block page_title %}Кампании{% endblock %}
-{% block page_subtitle %}Создание, запуск, пауза и настройки кампаний обзвона{% endblock %}
+{% block title %}Группы обзвона — Voice CRM{% endblock %}
+{% block page_title %}Группы обзвона{% endblock %}
+{% block page_subtitle %}Создание, запуск, пауза и настройки групп обзвона{% endblock %}
 {% block top_actions %}
-<button class="btn btn-primary" onclick="openModal('createCampaignModal')">+ Новая кампания</button>
+<button class="btn btn-primary" onclick="openModal('createCampaignModal'); loadDeclarersList(document.querySelector('#createCampaignModal .declarer-picker'))">+ Новая группа обзвона</button>
 <a class="btn" href="{{ base_path }}/queue">Очередь</a>
 {% endblock %}
 {% block content %}
+<style>#createCampaignModal .modal { width: min(1080px, calc(100vw - 40px)); } #createCampaignModal .declarer-results { max-height: 260px; }</style>
 <div class="metrics">
-  <div class="metric"><div class="metric-label">Кампаний</div><div class="metric-value">{{ campaign_rows|length }}</div><div class="metric-delta">в системе</div></div>
+  <div class="metric"><div class="metric-label">Групп обзвона</div><div class="metric-value">{{ campaign_rows|length }}</div><div class="metric-delta">в системе</div></div>
   <div class="metric"><div class="metric-label">Активных</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','active')|list|length }}</div><div class="metric-delta delta-up">идёт обзвон</div></div>
   <div class="metric"><div class="metric-label">На паузе</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','paused')|list|length }}</div><div class="metric-delta">можно продолжить</div></div>
   <div class="metric"><div class="metric-label">Черновиков</div><div class="metric-value">{{ campaigns|selectattr('status','equalto','draft')|list|length }}</div><div class="metric-delta">нужен запуск</div></div>
 </div>
 
 <div class="panel">
-  <div class="panel-header"><div class="panel-title">Список кампаний</div><div class="panel-sub">{{ campaign_rows|length }} всего</div></div>
+  <div class="panel-header"><div class="panel-title">Список групп обзвона</div><div class="panel-sub">{{ campaign_rows|length }} всего</div></div>
   <div class="table-wrap"><table>
-    <thead><tr><th>ID</th><th>Кампания</th><th>Статус</th><th>Лиды</th><th>Задачи</th><th>Готово</th><th>Лимиты</th><th>Окно</th><th>Действия</th></tr></thead>
+    <thead><tr><th>ID</th><th>Группа обзвона</th><th>Статус</th><th>Лиды</th><th>Задачи</th><th>Готово</th><th>Лимиты</th><th>Окно</th><th>Действия</th></tr></thead>
     <tbody>
     {% for row in campaign_rows %}{% set c = row.item %}
-    <tr>
+    <tr class="row-click" onclick="if (!event.target.closest('.actions, a, button, input, select')) location.href='{{ base_path }}/campaigns/{{ c.id }}/control'">
       <td class="mono">{{ c.id }}</td>
       <td><div class="row-title"><a href="{{ base_path }}/campaigns/{{ c.id }}/control">{{ c.name }}</a></div><div class="row-sub">{{ c.description|short(100) }}</div></td>
       <td><span class="badge {{ c.status|badge_class }}">{{ c.status|status_label }}</span></td>
@@ -30,24 +31,70 @@
       <td><div class="row-sub">{{ c.max_concurrent_calls }} одновр.</div><div class="row-sub">{{ c.calls_per_hour }}/час · {{ c.max_attempts }} попыток</div></td>
       <td><div class="row-sub mono">{{ c.start_time|time }}–{{ c.end_time|time }}</div><div class="row-sub">{{ c.timezone }}</div></td>
       <td class="actions">
-        <a class="btn btn-sm btn-blue" href="{{ base_path }}/campaigns/{{ c.id }}/control">Пульт</a>
         <button class="btn btn-sm" onclick="openCampaignSettingsFromButton(this)" data-id="{{ c.id }}" data-name="{{ c.name|e }}" data-description="{{ (c.description or '')|e }}" data-script-id="{{ c.script_id or '' }}" data-max-attempts="{{ c.max_attempts }}" data-max-concurrent-calls="{{ c.max_concurrent_calls }}" data-calls-per-hour="{{ c.calls_per_hour }}" data-timezone="{{ c.timezone }}" data-start-time="{{ c.start_time|time }}" data-end-time="{{ c.end_time|time }}">Настройки</button>
         <button class="btn btn-sm btn-primary" onclick="startCampaign({{ c.id }})">Старт</button>
         <button class="btn btn-sm" onclick="pauseCampaign({{ c.id }})">Пауза</button>
         <button class="btn btn-sm" onclick="resumeCampaign({{ c.id }})">Продолжить</button>
-        <button class="btn btn-sm btn-danger" onclick="stopCampaign({{ c.id }})">Стоп</button>
+        <button class="btn btn-sm" onclick="stopCampaign({{ c.id }})">Стоп</button>
+        <button class="btn btn-sm btn-danger" onclick="archiveCampaign({{ c.id }})">В архив</button>
       </td>
     </tr>
-    {% else %}<tr><td colspan="9" class="empty">Кампаний пока нет</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="9" class="empty">Групп обзвона пока нет</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </div>
 
+{% if archived_rows %}
+<details class="panel" style="margin-top:16px">
+  <summary class="panel-header" style="cursor:pointer; user-select:none"><div class="panel-title">Архив</div><div class="panel-sub">{{ archived_rows|length }} групп(ы) · история сохранена</div></summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Группа обзвона</th><th>Лиды</th><th>Задачи</th><th>Готово</th><th>В архиве с</th><th>Действия</th></tr></thead>
+    <tbody>
+    {% for row in archived_rows %}{% set c = row.item %}
+    <tr class="row-click" onclick="if (!event.target.closest('.actions, a, button')) location.href='{{ base_path }}/campaigns/{{ c.id }}/control'">
+      <td class="mono">{{ c.id }}</td>
+      <td><div class="row-title"><a href="{{ base_path }}/campaigns/{{ c.id }}/control">{{ c.name }}</a></div><div class="row-sub">{{ c.description|short(100) }}</div></td>
+      <td class="mono">{{ row.leads }}</td>
+      <td class="mono">{{ row.tasks }}</td>
+      <td class="mono">{{ row.done }}</td>
+      <td class="mono">{{ c.archived_at|dt }}</td>
+      <td class="actions"><button class="btn btn-sm btn-primary" onclick="unarchiveCampaign({{ c.id }})">Вернуть из архива</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% endif %}
+
 <div class="modal-backdrop" id="createCampaignModal">
   <div class="modal">
-    <div class="modal-header"><div><div class="modal-title">Новая кампания</div><div class="modal-sub">Здесь задаются все настройки, которые влияют на очередь worker'а</div></div><button class="btn modal-close" onclick="closeModal('createCampaignModal')" type="button">×</button></div>
+    <div class="modal-header"><div><div class="modal-title">Новая группа обзвона</div><div class="modal-sub">Здесь задаются все настройки, которые влияют на очередь worker'а</div></div><button class="btn modal-close" onclick="closeModal('createCampaignModal')" type="button">×</button></div>
     <form onsubmit="event.preventDefault(); createCampaignFromModal(this)">
       <div class="modal-body"><div class="modal-grid">
+        <input type="hidden" name="declarer_id" />
+        <input type="hidden" name="company_inn" />
+        <input type="hidden" name="company_ogrn" />
+        <input type="hidden" name="company_address" />
+        <div class="full field declarer-picker">
+          <div class="field-header"><label class="form-label">Привязать компанию из базы (необязательно)</label></div>
+          <div class="company-picker-layout">
+            <div class="company-picker-left">
+              <div class="inline-actions">
+                <input data-declarer-search placeholder="Фильтр: название, ИНН, регион, деятельность" autocomplete="off" oninput="filterDeclarerCompanies(this)" />
+                <button class="btn" type="button" onclick="searchDeclarersForQueue(this)">Искать в базе</button>
+                <button class="btn btn-ghost" type="button" onclick="clearDeclarerSelection(this)">Очистить</button>
+              </div>
+              <div class="field-hint">Выберите компанию — название группы подставится автоматически, а сама компания привяжется к группе (создастся лид с её телефоном). Либо создайте группу вручную ниже.</div>
+              <div class="declarer-results hidden" data-declarer-results></div>
+            </div>
+            <div class="company-picker-right">
+              <div class="declarer-selected empty-state" data-declarer-selected>
+                <strong>Компания не выбрана</strong>
+                <span>Выберите компанию из базы слева — или заполните поля вручную.</span>
+              </div>
+            </div>
+          </div>
+        </div>
         <div><label class="form-label">Название</label><input name="name" placeholder="Продажа оборудования" required /></div>
         <div><label class="form-label">Скрипт</label><select name="script_id"><option value="">Без скрипта</option>{% for s in scripts %}<option value="{{ s.id }}">{{ s.name }} · {{ s.version }}</option>{% endfor %}</select></div>
         <div><label class="form-label">Попыток</label><input name="max_attempts" type="number" value="5" min="1" max="20" /></div>

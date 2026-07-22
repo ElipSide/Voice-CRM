@@ -28,7 +28,7 @@
       <option value="attempt" {% if source == 'attempt' %}selected{% endif %}>Источник: попытки (call_attempts)</option>
     </select>
     <select name="campaign_id">
-      <option value="">Все кампании</option>
+      <option value="">Все группы обзвона</option>
       {% for c in campaigns %}<option value="{{ c.id }}" {% if selected_campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select>
     {% if source == 'task' %}
@@ -45,7 +45,7 @@
   <div class="table-wrap"><table>
     <thead><tr>
       <th>{{ 'Task' if source == 'task' else 'Attempt' }}</th>
-      <th>Лид</th><th>Телефон</th><th>Кампания</th><th>Статус</th>
+      <th>Лид</th><th>Телефон</th><th>Группа обзвона</th><th>Статус</th>
       <th>Запрос ботом</th><th>Длина</th><th>Дата</th><th>Промпт</th>
     </tr></thead>
     <tbody>
@@ -84,7 +84,7 @@
   <div class="panel-header"><div class="panel-title">Как это работает</div></div>
   <div class="settings-note">
     <div class="settings-note-title">Откуда берутся промпты</div>
-    <div>Перед каждым звонком CRM строит промпт из активного скрипта кампании (<code>scripts.prompt_text</code>), цели задачи и контекста лида, и сохраняет точный снапшот в <code>call_tasks.prompt_snapshot_text</code>.</div>
+    <div>Перед каждым звонком CRM строит промпт из активного скрипта группы обзвона (<code>scripts.prompt_text</code>), цели задачи и контекста лида, и сохраняет точный снапшот в <code>call_tasks.prompt_snapshot_text</code>.</div>
     <div>Звонилка получает текст через <code>GET /api/dialer/prompts/{task_id}</code> — в этот момент проставляется <code>prompt_requested_at</code> (колонка «Запрос ботом»).</div>
     <div>Промпт конкретной попытки фиксируется в <code>call_attempts.prompt_snapshot_text</code> и виден в карточке лида.</div>
   </div>

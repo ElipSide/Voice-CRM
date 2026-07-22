@@ -1,249 +1,332 @@
 {% extends "base.html" %}
 {% block title %}Документация — Voice CRM{% endblock %}
 {% block page_title %}Документация{% endblock %}
-{% block page_subtitle %}Полное описание системы: архитектура, жизненный цикл звонка, промпты, API и интеграция со звонилкой{% endblock %}
+{% block page_subtitle %}Полное руководство: интерфейс, сценарии работы, промпты, интеграция со звонилкой и справочник API{% endblock %}
 {% block top_actions %}
 <a class="btn btn-primary" href="{{ base_path }}/docs" target="_blank">Swagger UI</a>
 <a class="btn" href="{{ base_path }}/redoc" target="_blank">ReDoc</a>
-<a class="btn" href="{{ base_path }}/openapi.json" target="_blank">OpenAPI JSON</a>
 {% endblock %}
 {% block content %}
+<style>
+  .doc-toc { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+  .doc-toc a { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 12px; font-weight: 600; background: var(--bg2); }
+  .doc-toc a:hover { border-color: var(--green); }
+  .doc-toc a span { display: block; font-size: 10px; font-weight: 400; color: var(--text3); margin-top: 3px; }
+  .doc-cards { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+  .doc-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--bg2); }
+  .doc-card b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .doc-card code { font-size: 10px; opacity: .8; }
+  .doc-card p { margin: 6px 0 0; font-size: 12px; color: var(--text2); line-height: 1.5; }
+  .doc-steps { counter-reset: step; display: grid; gap: 10px; }
+  .doc-step { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--bg2); }
+  .doc-step::before { counter-increment: step; content: counter(step); flex: 0 0 26px; height: 26px; border-radius: 999px; background: var(--green); color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .doc-step div { font-size: 12.5px; color: var(--text2); line-height: 1.55; }
+  .doc-step b { color: var(--text); }
+  .doc-flow-item { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg2); font-size: 12px; margin-bottom: 6px; }
+  .doc-flow-item .t { font-weight: 700; color: var(--text); }
+  .doc-flow-item .d { color: var(--text2); line-height: 1.5; }
+  .m-get { background: var(--green-dim); color: var(--green-text); }
+  .m-post { background: var(--amber-dim); color: var(--amber-text); }
+  .m-patch { background: var(--purple-dim); color: var(--purple-text); }
+  .m-del { background: var(--red-dim); color: var(--red-text); }
+  .m-pub { background: var(--blue-dim); color: var(--blue-text); }
+  @media (max-width: 1180px) { .doc-toc { grid-template-columns: repeat(2, 1fr); } .doc-cards { grid-template-columns: 1fr; } }
+</style>
 
 <div class="panel">
-  <div class="panel-header"><div class="panel-title">Содержание</div><div class="panel-sub">Навигация по документации</div></div>
-  <div class="settings-note">
-    <div><a href="#overview">1. Обзор системы</a> · <a href="#architecture">2. Архитектура и компоненты</a> · <a href="#lifecycle">3. Жизненный цикл звонка</a></div>
-    <div><a href="#prompts">4. Промпты звонков</a> · <a href="#dialer">5. Интеграция со звонилкой</a> · <a href="#api">6. Справочник API</a></div>
-    <div><a href="#statuses">7. Статусы</a> · <a href="#retry">8. Повторные звонки</a> · <a href="#auth">9. Авторизация</a> · <a href="#deploy">10. Развёртывание</a></div>
+  <div class="panel-header"><div class="panel-title">Содержание</div><div class="panel-sub">кликните раздел</div></div>
+  <div class="panel-body doc-toc">
+    <a href="#start">Быстрый старт<span>первый звонок за 3 шага</span></a>
+    <a href="#concepts">Основные понятия<span>очередь, группы, лиды, задачи</span></a>
+    <a href="#ui">Интерфейс<span>все страницы и сценарии</span></a>
+    <a href="#lifecycle">Жизненный цикл звонка<span>от задачи до результата</span></a>
+    <a href="#prompts">Промпты и данные<span>скрипты, info, info_vars</span></a>
+    <a href="#dialer">Интеграция со звонилкой<span>контракт запросов</span></a>
+    <a href="#api">Справочник API<span>все эндпоинты и примеры</span></a>
+    <a href="#ref">Статусы и настройки<span>статусы, перезвоны, доступ</span></a>
   </div>
 </div>
 
-<!-- 1. OVERVIEW -->
-<div class="panel" id="overview">
-  <div class="panel-header"><div class="panel-title">1. Обзор системы</div></div>
-  <div class="settings-note">
-    <div>Voice CRM — система управления исходящими AI-обзвонами. CRM хранит компании, лиды, кампании и скрипты, формирует очередь звонков, отдаёт команды внешнему сервису звонилки (voice bot) и принимает от него результаты разговоров.</div>
-    <div class="settings-note-title" style="margin-top:10px">Ключевые сущности</div>
-    <div><b>Кампания</b> (<code>campaigns</code>) — набор лидов, скрипт, лимиты и расписание обзвона.</div>
-    <div><b>Скрипт</b> (<code>scripts</code>) — шаблон промпта/сценария звонка (<code>prompt_text</code>).</div>
-    <div><b>Лид</b> (<code>leads</code>) — контрагент с телефоном, статусом, регионом и историей звонков.</div>
-    <div><b>Задача звонка</b> (<code>call_tasks</code>) — единица очереди: кого и когда звонить, со снапшотом промпта.</div>
-    <div><b>Попытка</b> (<code>call_attempts</code>) — конкретный набранный звонок: статус, длительность, запись, транскрипт, chat.</div>
-    <div><b>Результат</b> (<code>call_results</code>) — квалификация: интерес, бюджет, сроки, ЛПР, summary.</div>
+<!-- 1. QUICK START -->
+<div class="panel" id="start">
+  <div class="panel-header"><div class="panel-title">1. Быстрый старт</div><div class="panel-sub">первый звонок за три шага</div></div>
+  <div class="panel-body doc-steps">
+    <div class="doc-step"><div><b>Создайте скрипт (промпт).</b> <a href="{{ base_path }}/scripts-page">Скрипты</a> → «Новый скрипт». Это инструкция голосовому боту: как здороваться, что предлагать, что выяснить.</div></div>
+    <div class="doc-step"><div><b>Добавьте звонок.</b> <a href="{{ base_path }}/queue">Очередь</a> → «+ Добавить в очередь». Режим <b>«Номер»</b> — вручную номер и выбор группы обзвона. Режим <b>«Компании»</b> — выбор компании из базы: телефон и данные подставятся сами, а звонок уйдёт в персональный блок этой компании.</div></div>
+    <div class="doc-step"><div><b>Следите за результатом.</b> Задача уйдёт по расписанию (или нажмите «Сейчас»). Итог — на <a href="{{ base_path }}/">Дашборде</a> и в карточке лида: статус, длительность, транскрипт, квалификация.</div></div>
   </div>
 </div>
 
-<!-- 2. ARCHITECTURE -->
-<div class="panel" id="architecture">
-  <div class="panel-header"><div class="panel-title">2. Архитектура и компоненты</div></div>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Компонент</th><th>Технология</th><th>Назначение</th></tr></thead>
-    <tbody>
-      <tr><td>Web/API</td><td>FastAPI + Jinja2</td><td>HTML-страницы CRM и REST API</td></tr>
-      <tr><td>Очередь задач</td><td>Celery + Redis</td><td>Отправка звонков, периодические задачи, повторы</td></tr>
-      <tr><td>База данных</td><td>SQLAlchemy (SQLite/PostgreSQL)</td><td>Кампании, лиды, задачи, попытки, результаты</td></tr>
-      <tr><td>Источник компаний</td><td>External PostgreSQL <code>public.declarers</code></td><td>Поиск и подстановка контрагентов</td></tr>
-      <tr><td>Звонилка</td><td>Внешний voice bot HTTP</td><td>Набор номера, диалог, передача результата</td></tr>
-      <tr><td>Reverse proxy</td><td>nginx</td><td>Публикация под префиксом <code>/crm_call/</code></td></tr>
-    </tbody>
-  </table></div>
-  <div class="settings-note">
-    <div class="settings-note-title">Структура кода</div>
-    <div><code>routers/</code> — HTTP-эндпоинты (pages, dialer, call_tasks, prompts …).</div>
-    <div><code>services/</code> — бизнес-логика (dialer_service, prompt_service, result_service …).</div>
-    <div><code>tasks/</code> — Celery-задачи (отправка, повторы, периодические).</div>
-    <div><code>db/models.py</code> — модели БД. <code>schemas/</code> — Pydantic-схемы.</div>
-    <div><code>Front/templates/</code> и <code>Front/static/</code> — интерфейс.</div>
+<!-- 2. CONCEPTS -->
+<div class="panel" id="concepts">
+  <div class="panel-header"><div class="panel-title">2. Основные понятия</div></div>
+  <div class="panel-body doc-cards">
+    <div class="doc-card"><b>Быстрая очередь</b><p>Служебная группа для одиночных звонков «просто по номеру». Создаётся автоматически, удалить/архивировать нельзя.</p></div>
+    <div class="doc-card"><b>Группа обзвона <code>campaigns</code></b><p>Блок звонков с общими настройками: скрипт, лимит звонков в час, окно времени, максимум попыток. Можно запускать, ставить на паузу, архивировать.</p></div>
+    <div class="doc-card"><b>Блок компании</b><p>Персональная группа конкретной компании. Создаётся автоматически при звонке по компании из базы — или вручную с привязкой компании. Все номера и история компании живут в ней.</p></div>
+    <div class="doc-card"><b>Компании <code>declarers</code></b><p>Внешняя база контрагентов (отдельный PostgreSQL): название, ИНН/ОГРН, телефон, адрес, деятельность по ОКВЭД.</p></div>
+    <div class="doc-card"><b>Лид <code>leads</code></b><p>Контрагент внутри группы: телефон, статус, регион, накопленная история звонков и последний диалог. Один номер = один лид в группе.</p></div>
+    <div class="doc-card"><b>Задача звонка <code>call_tasks</code></b><p>Единица очереди: кого, когда и с какой целью звонить. Хранит снапшот промпта, скрипт задачи, <code>info</code> и <code>info_vars</code>.</p></div>
+    <div class="doc-card"><b>Попытка <code>call_attempts</code></b><p>Конкретный набранный звонок: статус, длительность, транскрипт, диалог, запись. Попыток у задачи может быть несколько.</p></div>
+    <div class="doc-card"><b>Результат <code>call_results</code></b><p>Квалификация разговора: интерес, бюджет, сроки, ЛПР, AI-summary, скоринг.</p></div>
+    <div class="doc-card"><b>Скрипт <code>scripts</code></b><p>Шаблон промпта. Назначается группе — или конкретной задаче при добавлении в очередь.</p></div>
   </div>
 </div>
 
-<!-- 3. LIFECYCLE -->
+<!-- 3. UI -->
+<div class="panel" id="ui">
+  <div class="panel-header"><div class="panel-title">3. Интерфейс</div><div class="panel-sub">что где находится и как этим пользоваться</div></div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Общее</div>
+    <div>Слева — навигация: <b>Главное</b> (Дашборд, Группы обзвона, Очередь, Лиды, Звонки), <b>Управление</b> (Номера, Скрипты, Промпты, Стоп-лист), <b>Разработка</b> (Документация, API Docs).</div>
+    <div style="margin-top:6px">В шапке справа — переключатель <b>светлой/тёмной темы</b> (кнопка с луной/солнцем). Выбор запоминается в браузере. По умолчанию — светлая.</div>
+  </div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Дашборд <span class="mono" style="color:var(--text3)">/</span></div>
+    <div><b>Период статистики</b> — поля «с — по» и кнопки Сегодня / Вчера / 7 дней / 30 дней. Всё ниже пересчитывается под выбранный период.</div>
+    <div style="margin-top:6px"><b>6 KPI:</b> Звонков (+дозвонились) · Дозвон % · Средний разговор (+время в эфире) · Квалифицировано (+заинтересованы) · Конверсия в интерес (+скоринг) · В очереди сейчас.</div>
+    <div style="margin-top:6px"><b>«Требует действий сейчас»</b> — единый список того, что горит: ★ горячие лиды, ↻ перезвоны, ↻ недозвоны, ⚠ перегретые номера. У каждой строки — кнопка действия.</div>
+    <div style="margin-top:6px"><b>Компоновка «Обзор / Операционка»</b> (справа в панели периода): «Обзор» — аналитика (исходы звонков, воронка, графики по дням и часам, распределения); «Операционка» — работа (ближайшие звонки, лента последних звонков, номера, быстрые действия). Выбор запоминается.</div>
+  </div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Очередь <span class="mono" style="color:var(--text3)">/queue</span></div>
+    <div><b>Сортировка:</b> клик по заголовку любой колонки — по возрастанию (▲), повторный клик — по убыванию (▼).</div>
+    <div style="margin-top:6px"><b>Поиск:</b> одно поле ищет сразу по всем колонкам (ID, контрагент, телефон, цель, статус, попытки, дата). Плюс вкладки статусов и фильтр по группе обзвона.</div>
+    <div style="margin-top:6px"><b>Добавление звонка</b> («+ Добавить в очередь») — два режима:</div>
+    <div>· <b>Номер</b> — вводите телефон и выбираете <b>группу обзвона</b> (по умолчанию «Быстрая очередь»).</div>
+    <div>· <b>Компании</b> — список компаний из базы грузится сразу; поле фильтрует мгновенно, «Искать в базе» — полный поиск. У каждой компании видна <b>деятельность (ОКВЭД)</b>. При выборе подставляются телефон, название, регион, а звонок уходит в персональный блок компании.</div>
+    <div style="margin-top:6px">В модалке также: <b>Скрипт</b> (промпт именно для этого звонка), <b>Дата и время</b>, <b>Приоритет</b>, <b>Цель звонка</b>. В блоке «Дополнительно» — контакт, оборудование, <b>«Доп. информация для промпта»</b> и <b>«Данные для звонилки (info)»</b> — произвольные пары ключ→значение.</div>
+    <div style="margin-top:6px"><b>Действия по задаче:</b> «Сейчас» (запустить немедленно), «Перенести» (модалка с быстрыми кнопками +5/+15/+30 мин и «Завтра 10:00»), «Отмена», «Удалить». <b>«⚙ Настройки очереди»</b> — правила перезвонов по каждому статусу недозвона.</div>
+  </div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Группы обзвона <span class="mono" style="color:var(--text3)">/campaigns-page</span></div>
+    <div><b>Создание:</b> «+ Новая группа обзвона». В модалке сверху — <b>привязка компании из базы</b> (необязательно): выбрали компанию → название группы подставится, компания привяжется к группе, а её телефон станет первым лидом. Ниже — скрипт, попытки, одновременные звонки, лимит в час, часовой пояс, окно работы, описание.</div>
+    <div style="margin-top:6px"><b>Управление:</b> Старт / Пауза / Продолжить / Стоп, «Настройки» (те же параметры), <b>«В архив»</b>.</div>
+    <div style="margin-top:6px"><b>Архив вместо удаления:</b> архивная группа скрыта из списков и не звонит, но лиды, задачи и вся история сохраняются. Внизу страницы — сворачиваемая панель «Архив» с кнопкой «Вернуть из архива». Новый звонок по компании автоматически возвращает её блок из архива.</div>
+    <div style="margin-top:6px"><b>Пульт группы:</b> клик по строке открывает пульт — параметры, очередь группы, лиды, история звонков, последние результаты.</div>
+  </div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Остальные страницы</div>
+    <div><b>Компании</b> <span class="mono">/companies-page</span> — поиск по внешней базе: название, ИНН, регион, <b>деятельность (ОКВЭД словами)</b>. Кнопка «В очередь» открывает добавление звонка с уже выбранной компанией.</div>
+    <div><b>Лиды</b> <span class="mono">/leads-page</span> — все контрагенты; карточка лида хранит полную историю звонков, диалоги и результаты.</div>
+    <div><b>Звонки</b> <span class="mono">/calls-page</span> — история попыток: статусы, длительность, транскрипты.</div>
+    <div><b>Скрипты</b> <span class="mono">/scripts-page</span> — шаблоны промптов. <b>Промпты</b> <span class="mono">/prompts-page</span> — снапшоты реально использованных промптов с фильтрами и статистикой.</div>
+    <div><b>Номера</b> <span class="mono">/numbers-page</span> — исходящие номера и их «здоровье». <b>Стоп-лист</b> <span class="mono">/stop-list-page</span> — номера, которым звонить нельзя (проверяется при каждом добавлении в очередь).</div>
+  </div>
+</div>
+
+<!-- 4. LIFECYCLE -->
 <div class="panel" id="lifecycle">
-  <div class="panel-header"><div class="panel-title">3. Жизненный цикл звонка</div></div>
-  <pre class="transcript-pre">1. Лид и задача
-   CRM создаёт call_task в очереди (status: created/scheduled).
-
-2. Подготовка промпта
-   Worker строит промпт из скрипта кампании + контекста лида
-   и сохраняет точный снапшот в call_tasks.prompt_snapshot_text.
-
-3. Проверка звонилки
-   GET {DIALER}/routing/icall/status — свободна ли линия.
-
-4. Старт звонка
-   POST {DIALER}/routing/voice_bot/start_call
-   { "phone": "...", "prompt_id": "...", "prompt_url": "..." }
-   Ответ: { "status": "calling", "uuid": "<call_id>" }.
-
-5. Запрос промпта ботом
-   GET /api/dialer/prompts/{task_id}  -> CRM отдаёт текст,
-   проставляет call_tasks.prompt_requested_at.
-
-6. Финальный результат
-   POST /api/dialer/conversation-result
-   CRM сохраняет статус, длительность, chat, транскрипт,
-   создаёт call_attempt и call_result.
-
-7. Повтор при необходимости
-   Если статус no_answer/busy/failed — планируется retry
-   по правилам из настроек повторных звонков.</pre>
+  <div class="panel-header"><div class="panel-title">4. Жизненный цикл звонка</div></div>
+  <div class="panel-body">
+    <div class="doc-flow-item"><div class="t">1 · Задача</div><div class="d">Создаётся <code>call_task</code> (статус <code>scheduled</code>). Лид создаётся или обновляется автоматически. Номер проверяется по стоп-листу.</div></div>
+    <div class="doc-flow-item"><div class="t">2 · Промпт</div><div class="d">Worker строит текст и сохраняет точный снапшот в <code>prompt_snapshot_text</code> — дальше он уже не меняется.</div></div>
+    <div class="doc-flow-item"><div class="t">3 · Старт</div><div class="d"><code>POST {DIALER}/routing/voice_bot/start_call</code> с телом <code>{phone, prompt_id, prompt_url, info}</code>. Ответ: <code>{"status":"calling","uuid":"…"}</code>.</div></div>
+    <div class="doc-flow-item"><div class="t">4 · Промпт боту</div><div class="d">Звонилка забирает текст по <code>prompt_url</code> → <code>GET /api/dialer/prompts/{task_id}</code>. CRM фиксирует <code>prompt_requested_at</code>.</div></div>
+    <div class="doc-flow-item"><div class="t">5 · Результат</div><div class="d"><code>POST /api/dialer/conversation-result</code>: статус, длительность, диалог. CRM создаёт попытку и результат, обновляет счётчики лида.</div></div>
+    <div class="doc-flow-item"><div class="t">6 · Повтор</div><div class="d">При <code>no_answer</code> / <code>busy</code> / <code>failed</code> / <code>voicemail</code> / <code>rejected</code> задача перепланируется по правилам перезвона до лимита попыток.</div></div>
+  </div>
 </div>
 
-<!-- 4. PROMPTS -->
+<!-- 5. PROMPTS -->
 <div class="panel" id="prompts">
-  <div class="panel-header"><div class="panel-title">4. Промпты звонков</div><div class="panel-sub">Как получить список всех промптов, использованных в запросах</div></div>
+  <div class="panel-header"><div class="panel-title">5. Промпты и данные для бота</div></div>
   <div class="settings-note">
-    <div class="settings-note-title">Где хранятся промпты</div>
-    <div><code>scripts.prompt_text</code> — исходные шаблоны сценариев (страница «Скрипты»).</div>
-    <div><code>call_tasks.prompt_snapshot_text</code> — точный текст промпта, построенный для конкретного звонка.</div>
-    <div><code>call_tasks.prompt_requested_at</code> — момент, когда звонилка реально запросила промпт.</div>
-    <div><code>call_attempts.prompt_snapshot_text</code> — промпт, зафиксированный на конкретной попытке.</div>
+    <div class="settings-note-title">Приоритет источников текста</div>
+    <div><b>1)</b> скрипт, выбранный <b>для конкретной задачи</b> (поле «Скрипт» при добавлении в очередь / <code>script_id</code> в API) → <b>2)</b> скрипт <b>группы обзвона</b> → <b>3)</b> <code>objective</code> («Цель звонка») → <b>4)</b> <code>DIALER_DEFAULT_PROMPT</code> из .env.</div>
+    <div style="margin-top:6px">К выбранному тексту добавляются: блок <b>«Контекст CRM»</b> (компания, контакт, регион, оборудование из карточки лида) и блок <b>«Дополнительная информация»</b> — поле <code>info</code> задачи.</div>
   </div>
   <div class="settings-note">
-    <div class="settings-note-title">Как собрать список всех использованных промптов</div>
-    <div>Веб: страница <a href="{{ base_path }}/prompts-page"><b>Промпты</b></a> — таблица всех снапшотов с фильтрами по кампании, источнику, факту запроса ботом и поиском по тексту.</div>
-    <div>API: <code>GET {{ base_path }}/api/prompts</code> — все снапшоты; <code>?requested_only=true</code> — только реально отданные звонилке.</div>
-    <div>Уникальные тексты: <code>GET {{ base_path }}/api/prompts/unique</code> — дедупликация с количеством использований.</div>
+    <div class="settings-note-title">info и info_vars — разные вещи</div>
+    <div><code>info</code> — <b>текст</b>, попадает <b>внутрь промпта</b> отдельным блоком. Для контекста, который бот должен учесть в разговоре.</div>
+    <div><code>info_vars</code> — <b>пары ключ→значение</b>, уходят звонилке <b>отдельным объектом</b> <code>info</code> в запросе старта (имя, продукт, объём и любые свои переменные). Заполняются в модалке добавления, раздел «Дополнительно».</div>
   </div>
   <div class="settings-note">
-    <div class="settings-note-title">Приоритет построения промпта</div>
-    <div>1) <code>prompt_text</code> активного скрипта кампании → 2) <code>objective</code> задачи → 3) <code>DIALER_DEFAULT_PROMPT</code> из .env. К промпту добавляется блок «Контекст CRM» (компания, контакт, регион, оборудование).</div>
+    <div class="settings-note-title">Важно про фиксацию</div>
+    <div>Промпт <b>снапшотится в момент отправки</b> задачи в звонилку. Скрипт нужно выбрать/привязать <b>до</b> запуска звонка — уже отправленные задачи не изменятся. Все использованные промпты видны на странице <a href="{{ base_path }}/prompts-page">Промпты</a>.</div>
   </div>
-  <pre class="transcript-pre">GET {{ base_path }}/api/prompts?source=task&requested_only=true&q=оборудование
-
-{
-  "ok": true,
-  "source": "task",
-  "total": 128,
-  "count": 50,
-  "items": [
-    {
-      "source": "task",
-      "task_id": 123,
-      "campaign_id": 4,
-      "lead_id": 77,
-      "lead_title": "ООО Ромашка",
-      "phone": "79130900490",
-      "status": "completed",
-      "requested_by_dialer": true,
-      "prompt_requested_at": "2026-06-10T09:14:00",
-      "prompt_length": 842,
-      "prompt": "Текст сценария звонка ..."
-    }
-  ]
-}</pre>
 </div>
 
-<!-- 5. DIALER -->
+<!-- 6. DIALER -->
 <div class="panel" id="dialer">
-  <div class="panel-header"><div class="panel-title">5. Интеграция со звонилкой</div></div>
+  <div class="panel-header"><div class="panel-title">6. Интеграция со звонилкой</div><div class="panel-sub">контракт запросов</div></div>
+  <div class="settings-note"><div class="settings-note-title">CRM → звонилка: старт звонка</div><div><code>POST {DIALER_BASE_URL}{DIALER_START_CALL_PATH}</code></div></div>
+  <pre class="transcript-pre">{
+  "phone": "79130900490",
+  "prompt_id": "142",
+  "prompt_url": "https://csort-news.ru/crm_call/api/dialer/prompts/142",
+  "info": { "name": "Иван", "product": "зерносушилка", "volume": "200 т" }
+}
+
+Ответ: { "status": "calling", "uuid": "call-id" }</pre>
   <div class="settings-note">
-    <div class="settings-note-title">Публичные endpoint-ы (без браузерной авторизации)</div>
-    <div><code>GET /api/dialer/prompts/{prompt_id}</code> — получить промпт по ID задачи.</div>
-    <div><code>POST /api/dialer/conversation-result</code> — передать финальный результат звонка.</div>
-    <div><code>POST /api/dialer/result</code> — alias финального результата.</div>
-    <div><code>POST /api/dialer/webhook</code> — приём webhook-результата.</div>
-  </div>
-  <div class="settings-note">
-    <div class="settings-note-title">Настройки .env</div>
-    <div><code>DIALER_BASE_URL</code>, <code>DIALER_START_CALL_PATH</code>, <code>DIALER_PROMPT_FIELD</code></div>
-    <div><code>DIALER_SEND_PROMPT_TEXT</code> — слать текст промпта (true) или только prompt_id/url (false).</div>
-    <div><code>DIALER_STATUS_PATH</code>, <code>DIALER_FREE_STATUSES</code>, <code>DIALER_BUSY_STATUSES</code></div>
+    <div class="settings-note-title">Звонилка → CRM: публичные эндпоинты (без браузерной сессии)</div>
+    <div><span class="badge m-pub">GET</span> <code>/api/dialer/prompts/{task_id}</code> — забрать текст промпта (алиас: <code>/api/dialer/prompt/{id}</code>).</div>
+    <div><span class="badge m-pub">POST</span> <code>/api/dialer/conversation-result</code> — финальный результат (алиасы: <code>/api/dialer/result</code>, <code>/api/dialer/webhook</code>).</div>
   </div>
   <pre class="transcript-pre">POST /api/dialer/conversation-result
-
 {
   "phone": "+79130900490",
   "uuid": "call-id",
   "status": "answered",
   "time_call": 62.53,
   "chat": [
-    {"role": "assistant", "content": "Здравствуйте..."},
+    {"role": "assistant", "content": "Здравствуйте…"},
     {"role": "user", "content": "Добрый день."}
   ]
 }</pre>
+  <div class="settings-note">
+    <div class="settings-note-title">Ключевые настройки .env</div>
+    <div><code>DIALER_BASE_URL</code>, <code>DIALER_START_CALL_PATH</code> — куда слать старт звонка.</div>
+    <div><code>DIALER_SEND_PROMPT_TEXT</code> — добавлять ли текст промпта прямо в запрос (по умолчанию <code>false</code>: бот забирает его по <code>prompt_url</code>).</div>
+    <div><code>DIALER_SEND_EXTENDED_PAYLOAD</code> — расширенное тело (external_task_id, campaign_id, lead_id, script, callback_url).</div>
+    <div><code>DIALER_CHECK_STATUS_BEFORE_CALL</code>, <code>DIALER_STATUS_PATH</code>, <code>DIALER_FREE_STATUSES</code>, <code>DIALER_BUSY_STATUSES</code> — проверка занятости линии.</div>
+    <div><code>APP_BASE_URL</code> — публичный адрес CRM, из него строится <code>prompt_url</code>.</div>
+  </div>
 </div>
 
-<!-- 6. API REFERENCE -->
+<!-- 7. API -->
 <div class="panel" id="api">
-  <div class="panel-header"><div class="panel-title">6. Справочник API</div><div class="panel-sub">Базовый префикс: <code>{{ base_path }}/api</code></div></div>
+  <div class="panel-header"><div class="panel-title">7. Справочник API</div><div class="panel-sub">префикс <code>{{ base_path }}/api</code> · нужна cookie-сессия после входа</div></div>
+
+  <div class="settings-note">
+    <div class="settings-note-title">Авторизация</div>
+    <div>Все <code>/api/*</code>, кроме публичных эндпоинтов звонилки, требуют сессию. Получить её:</div>
+  </div>
+  <pre class="transcript-pre">curl -c cookies.txt -X POST {{ base_path }}/login -d "login=admin" -d "password=ВАШ_ПАРОЛЬ"
+curl -b cookies.txt {{ base_path }}/api/campaigns
+
+Без сессии: 401 {"ok": false, "error": "auth_required"}</pre>
+
+  <div class="settings-note"><div class="settings-note-title">Очередь звонков</div></div>
   <div class="table-wrap"><table>
     <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
     <tbody>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts</code></td><td>Промпты, использованные в запросах (фильтры source/campaign_id/requested_only/q)</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/unique</code></td><td>Уникальные тексты промптов с количеством использований</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/stats</code></td><td>Сводные счётчики по промптам</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/prompts/{task_id}</code></td><td>Полный промпт одной задачи</td></tr>
-      <tr><td><span class="badge badge-blue">GET</span></td><td><code>/scripts</code></td><td>Список шаблонов скриптов</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/scripts</code></td><td>Создать скрипт/промпт</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/add-to-queue</code></td><td>Добавить звонок в очередь</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/run-now</code></td><td>Запустить задачу сейчас</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/reschedule</code></td><td>Перенести задачу</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/call-tasks/{id}/cancel</code></td><td>Отменить задачу</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/campaigns</code></td><td>Список кампаний</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/campaigns/{id}/start|pause|resume|stop</code></td><td>Управление кампанией</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/leads</code></td><td>Список лидов</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/call-attempts</code></td><td>Попытки звонков</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/call-results</code></td><td>Результаты квалификации</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/declarers/search?q=...</code></td><td>Поиск компаний</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/dashboard</code></td><td>Агрегированная статистика</td></tr>
-      <tr><td><span class="badge badge-green">GET</span></td><td><code>/dialer/prompts/{id}</code></td><td>Публичный: отдать промпт звонилке</td></tr>
-      <tr><td><span class="badge badge-amber">POST</span></td><td><code>/dialer/conversation-result</code></td><td>Публичный: финальный результат</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/call-tasks</code></td><td>Список задач (фильтры <code>campaign_id</code>, <code>status</code>)</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/call-tasks/add-to-queue</code></td><td>Добавить звонок. Возвращает полные объекты задачи, лида и группы</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/call-tasks/{id}/run-now</code></td><td>Запустить немедленно</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/call-tasks/{id}/reschedule</code></td><td>Перенести: <code>{"scheduled_at": "2026-07-21T10:00"}</code></td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/call-tasks/{id}/cancel</code></td><td>Отменить задачу</td></tr>
+      <tr><td><span class="badge m-del">DELETE</span></td><td><code>/call-tasks/{id}</code></td><td>Удалить задачу вместе с её попытками</td></tr>
     </tbody>
   </table></div>
-  <div class="settings-note"><div>Полный интерактивный справочник со схемами запросов и ответов — в <a href="{{ base_path }}/docs" target="_blank">Swagger UI</a> и <a href="{{ base_path }}/redoc" target="_blank">ReDoc</a>.</div></div>
-</div>
+  <pre class="transcript-pre">POST {{ base_path }}/api/call-tasks/add-to-queue
+{
+  "mode": "campaign",              // "simple" — просто номер, "campaign" — по компании
+  "phone": "79130900490",
+  "campaign_id": 3,                // опционально: конкретная группа обзвона
+  "declarer_id": 248396,           // опционально: компания из базы declarers
+  "script_id": 5,                  // опционально: промпт именно для этого звонка
+  "objective": "Предложить оборудование, выяснить интерес и ЛПР",
+  "info": "Компания уже покупала сепаратор в 2024 году",
+  "info_vars": { "name": "Иван", "product": "зерносушилка", "volume": "200 т" },
+  "priority": "high",              // low | normal | high
+  "scheduled_at": "2026-07-21T10:30"
+}
 
-<!-- 7. STATUSES -->
-<div class="panel" id="statuses">
-  <div class="panel-header"><div class="panel-title">7. Статусы</div></div>
-  <div class="settings-note"><div class="settings-note-title">Статусы звонка (от звонилки)</div></div>
+→ 200 { "ok": true, "task_id": 142, "lead_id": 88, "campaign_id": 3,
+        "status": "queued",
+        "task": {...}, "lead": {...}, "campaign": {...} }</pre>
+
+  <div class="settings-note"><div class="settings-note-title">Группы обзвона</div></div>
   <div class="table-wrap"><table>
-    <thead><tr><th>Статус</th><th>Описание</th><th>Действие CRM</th></tr></thead>
+    <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
     <tbody>
-      <tr><td><code>answered</code></td><td>Клиент ответил</td><td>Завершить задачу, сохранить chat/транскрипт</td></tr>
-      <tr><td><code>no_answer</code></td><td>Не взял трубку</td><td>Повтор по настройкам</td></tr>
-      <tr><td><code>busy</code></td><td>Занято</td><td>Повтор по настройкам</td></tr>
-      <tr><td><code>failed</code></td><td>Техническая ошибка</td><td>Повтор по настройкам</td></tr>
-      <tr><td><code>voicemail</code></td><td>Автоответчик</td><td>Повтор по настройкам</td></tr>
-      <tr><td><code>rejected</code></td><td>Сбросил</td><td>Повтор / закрытие по правилам</td></tr>
-      <tr><td><code>do_not_call</code></td><td>Просьба не звонить</td><td>Добавить в стоп-лист</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/campaigns</code></td><td>Список. <code>?archived=true</code> — только архивные</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/campaigns/{id}</code></td><td>Одна группа</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/campaigns</code></td><td>Создать. С <code>declarer_id</code> — привязать компанию и создать её лид</td></tr>
+      <tr><td><span class="badge m-patch">PATCH</span></td><td><code>/campaigns/{id}</code></td><td>Изменить, в т.ч. назначить промпт: <code>{"script_id": 5}</code></td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/campaigns/{id}/start|pause|resume|stop</code></td><td>Управление обзвоном</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/campaigns/{id}/archive</code></td><td>В архив (история сохраняется)</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/campaigns/{id}/unarchive</code></td><td>Вернуть из архива</td></tr>
+    </tbody>
+  </table></div>
+  <pre class="transcript-pre">POST {{ base_path }}/api/campaigns
+{ "name": "ООО АгроТехника", "declarer_id": 248396, "script_id": 5,
+  "max_attempts": 5, "calls_per_hour": 60, "timezone": "Asia/Barnaul" }
+
+→ группа привязана к компании (метка [declarers:248396] в описании),
+  её телефон добавлен лидом внутрь группы</pre>
+
+  <div class="settings-note"><div class="settings-note-title">Лиды, скрипты, промпты</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/leads</code> · <code>/leads/{id}</code></td><td>Лиды (фильтры по группе и статусу)</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/leads</code></td><td>Создать лида и сразу задачу звонка</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/leads/import</code></td><td>Импорт списком (JSON-массив)</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/scripts</code> · <code>/scripts/{id}</code></td><td>Скрипты (шаблоны промптов)</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/scripts</code></td><td>Создать скрипт: <code>{"name": "...", "prompt_text": "..."}</code></td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/prompts</code></td><td>Использованные промпты (<code>source</code>, <code>campaign_id</code>, <code>requested_only</code>, <code>q</code>)</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/prompts/unique</code> · <code>/prompts/stats</code> · <code>/prompts/{task_id}</code></td><td>Уникальные тексты, статистика, промпт одной задачи</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="settings-note"><div class="settings-note-title">Компании, номера, стоп-лист, настройки</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/declarers/search?q=…</code></td><td>Поиск компаний. Без <code>q</code> — список (<code>limit</code>, <code>offset</code>, <code>all=true</code>)</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/declarers/{id}</code></td><td>Полная карточка компании (включая деятельность по ОКВЭД)</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/numbers</code></td><td>Исходящие номера</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/numbers</code></td><td>Добавить номер</td></tr>
+      <tr><td><span class="badge m-patch">PATCH</span></td><td><code>/numbers/{id}</code></td><td>Изменить номер</td></tr>
+      <tr><td><span class="badge m-del">DELETE</span></td><td><code>/numbers/{id}</code></td><td>Удалить номер</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/stop-list</code></td><td>Стоп-лист</td></tr>
+      <tr><td><span class="badge m-post">POST</span></td><td><code>/stop-list</code></td><td>Добавить номер в стоп-лист</td></tr>
+      <tr><td><span class="badge m-del">DELETE</span></td><td><code>/stop-list/{id}</code></td><td>Убрать из стоп-листа</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/retry-settings</code></td><td>Правила перезвонов</td></tr>
+      <tr><td><span class="badge m-patch">PUT</span></td><td><code>/retry-settings</code></td><td>Сохранить: <code>{"max_attempts":5,"rules":{"no_answer":{"enabled":true,"retry_after_minutes":60}}}</code></td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/call-attempts</code> · <code>/call-results</code></td><td>Попытки и результаты звонков</td></tr>
+      <tr><td><span class="badge m-get">GET</span></td><td><code>/dashboard/stats</code></td><td>Агрегированная статистика</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="settings-note"><div class="settings-note-title">Публичные эндпоинты звонилки (без сессии)</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Путь</th><th>Описание</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge m-pub">GET</span></td><td><code>/dialer/prompts/{id}</code></td><td>Текст промпта для бота</td></tr>
+      <tr><td><span class="badge m-pub">POST</span></td><td><code>/dialer/conversation-result</code></td><td>Финальный результат звонка</td></tr>
+      <tr><td><span class="badge m-pub">POST</span></td><td><code>/dialer/result</code> · <code>/dialer/webhook</code></td><td>Алиасы приёма результата</td></tr>
+    </tbody>
+  </table></div>
+  <div class="settings-note"><div>Интерактивный справочник со схемами всех запросов: <a href="{{ base_path }}/docs" target="_blank">Swagger UI</a> · <a href="{{ base_path }}/redoc" target="_blank">ReDoc</a>.</div></div>
+</div>
+
+<!-- 8. REFERENCE -->
+<div class="panel" id="ref">
+  <div class="panel-header"><div class="panel-title">8. Статусы и настройки</div></div>
+  <div class="settings-note"><div class="settings-note-title">Статусы звонка (приходят от звонилки)</div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Статус</th><th>Что значит</th><th>Действие CRM</th></tr></thead>
+    <tbody>
+      <tr><td><code>answered</code></td><td>Клиент ответил</td><td>Завершить задачу, сохранить диалог и результат</td></tr>
+      <tr><td><code>no_answer</code></td><td>Не взял трубку</td><td>Перезвон по правилам</td></tr>
+      <tr><td><code>busy</code></td><td>Занято</td><td>Перезвон по правилам</td></tr>
+      <tr><td><code>failed</code></td><td>Техническая ошибка</td><td>Перезвон по правилам</td></tr>
+      <tr><td><code>voicemail</code></td><td>Автоответчик</td><td>Перезвон по правилам</td></tr>
+      <tr><td><code>rejected</code></td><td>Сбросил</td><td>Перезвон / закрытие по правилам</td></tr>
+      <tr><td><code>short_call</code></td><td>Слишком короткий разговор</td><td>Перезвон по правилам</td></tr>
+      <tr><td><code>do_not_call</code></td><td>Просьба не звонить</td><td>Номер уходит в стоп-лист</td></tr>
     </tbody>
   </table></div>
   <div class="settings-note">
-    <div class="settings-note-title">Статусы задачи (call_tasks)</div>
+    <div class="settings-note-title">Статусы задачи</div>
     <div><code>created → scheduled → queued → dispatching → sent_to_dialer → calling → completed</code>; ветки: <code>retry_scheduled</code>, <code>failed</code>, <code>cancelled</code>, <code>paused</code>, <code>expired</code>.</div>
-    <div class="settings-note-title" style="margin-top:8px">Статусы лида (leads)</div>
+    <div class="settings-note-title" style="margin-top:8px">Статусы лида</div>
     <div><code>new, queued, in_progress, interested, hot, not_interested, callback_requested, do_not_call, dead, transferred_to_manager, invalid</code>.</div>
-  </div>
-</div>
-
-<!-- 8. RETRY -->
-<div class="panel" id="retry">
-  <div class="panel-header"><div class="panel-title">8. Повторные звонки</div></div>
-  <div class="settings-note">
-    <div>Правила повторов задаются по каждому статусу (<code>no_answer</code>, <code>busy</code>, <code>failed</code>, <code>voicemail</code>, <code>rejected</code>, <code>short_call</code>): включён/выключен и через сколько минут перезвонить. Есть общий лимит <code>max_attempts</code>.</div>
-    <div><code>GET {{ base_path }}/api/retry-settings</code> — текущие правила, <code>PUT</code> — обновить. Настраивается также в интерфейсе очереди.</div>
-  </div>
-</div>
-
-<!-- 9. AUTH -->
-<div class="panel" id="auth">
-  <div class="panel-header"><div class="panel-title">9. Авторизация</div></div>
-  <div class="settings-note">
-    <div>HTML-страницы и пользовательские API защищены cookie-сессией после входа через <code>/login</code> (подписанный HMAC-токен).</div>
-    <div>Публичные endpoint-ы звонилки (<code>/api/dialer/prompts/</code>, <code>/api/dialer/conversation-result</code>, <code>/api/dialer/result</code>, <code>/api/dialer/webhook</code>) открыты без браузерной сессии — их вызывает внешний сервис.</div>
-    <div>Неавторизованный запрос к <code>/api/*</code> возвращает <code>401 {"ok": false, "error": "auth_required"}</code>; к странице — редирект на <code>/login</code>.</div>
-  </div>
-</div>
-
-<!-- 10. DEPLOY -->
-<div class="panel" id="deploy">
-  <div class="panel-header"><div class="panel-title">10. Развёртывание</div></div>
-  <div class="settings-note">
-    <div>Приложение работает как напрямую на порту (например <code>:8750</code>), так и за nginx под префиксом <code>/crm_call/</code> — <code>RootPathPrefixMiddleware</code> снимает префикс перед роутингом, статика доступна по обоим путям.</div>
-    <div>Компоненты запуска: <code>uvicorn</code> (web), <code>celery worker</code> (задачи), <code>celery beat</code> (расписание), <code>redis</code> (брокер). См. <code>docker-compose.yml</code> и <code>Dockerfile</code>.</div>
-    <div>Схема БД создаётся на старте (<code>Base.metadata.create_all</code>); <code>init_db.py</code> добавляет недостающие колонки (в т.ч. для промптов и диалогов).</div>
+    <div class="settings-note-title" style="margin-top:8px">Повторные звонки</div>
+    <div>Для каждого статуса недозвона настраивается: перезванивать ли и через сколько минут. Общий лимит — <code>max_attempts</code> (у группы обзвона может быть свой). Настройки: «Очередь» → «⚙ Настройки очереди».</div>
+    <div class="settings-note-title" style="margin-top:8px">Время и часовые пояса</div>
+    <div>В базе всё хранится в <b>UTC</b>, в интерфейсе показывается и вводится в поясе <code>DEFAULT_TIMEZONE</code> из .env. Прошедшее время выбрать нельзя.</div>
+    <div class="settings-note-title" style="margin-top:8px">Развёртывание</div>
+    <div>Компоненты: <code>uvicorn</code> (web/API) + <code>celery worker</code> (отправка звонков) + <code>celery beat</code> (расписание) + <code>redis</code> + <code>postgres</code>. Запуск: <code>docker-compose up -d --build</code>. Схема БД создаётся на старте, <code>init_db.py</code> добавляет недостающие колонки. За nginx работает под префиксом <code>/crm_call/</code>.</div>
   </div>
 </div>
 {% endblock %}

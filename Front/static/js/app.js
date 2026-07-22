@@ -20,6 +20,38 @@ async function api(path, options = {}) {
   return res.text();
 }
 
+function setDashView(view) {
+  document.querySelectorAll('[data-dash-view]').forEach((el) => {
+    el.classList.toggle('hidden', el.getAttribute('data-dash-view') !== view);
+  });
+  document.querySelectorAll('[data-dash-btn]').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-dash-btn') === view);
+  });
+  localStorage.setItem('dash_view', view);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.querySelector('[data-dash-view]')) {
+    setDashView(localStorage.getItem('dash_view') || 'overview');
+  }
+});
+
+function updateThemeIcon() {
+  const icon = document.querySelector('[data-theme-icon]');
+  if (!icon) return;
+  icon.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '☀' : '🌙';
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  localStorage.setItem('crm_theme', next);
+  updateThemeIcon();
+}
+
+document.addEventListener('DOMContentLoaded', updateThemeIcon);
+
 function showToast(message, type = 'ok') {
   let el = document.querySelector('.toast');
   if (!el) {
@@ -52,16 +84,20 @@ async function safeAction(action, okMessage = 'Готово') {
   }
 }
 
-function startCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/start`, { method: 'POST' }), 'Кампания запущена'); }
-function pauseCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/pause`, { method: 'POST' }), 'Кампания поставлена на паузу'); }
-function resumeCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/resume`, { method: 'POST' }), 'Кампания продолжена'); }
+function startCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/start`, { method: 'POST' }), 'Группа обзвона запущена'); }
+function pauseCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/pause`, { method: 'POST' }), 'Группа обзвона поставлена на паузу'); }
+function resumeCampaign(id) { return safeAction(() => api(`/api/campaigns/${id}/resume`, { method: 'POST' }), 'Группа обзвона продолжена'); }
 function stopCampaign(id) {
-  if (!confirm('Остановить кампанию? Новые звонки по ней не будут запускаться.')) return;
-  return safeAction(() => api(`/api/campaigns/${id}/stop`, { method: 'POST' }), 'Кампания остановлена');
+  return safeAction(() => api(`/api/campaigns/${id}/stop`, { method: 'POST' }), 'Группа обзвона остановлена');
+}
+function archiveCampaign(id) {
+  return safeAction(() => api(`/api/campaigns/${id}/archive`, { method: 'POST' }), 'Группа обзвона перенесена в архив');
+}
+function unarchiveCampaign(id) {
+  return safeAction(() => api(`/api/campaigns/${id}/unarchive`, { method: 'POST' }), 'Группа обзвона возвращена из архива');
 }
 function runTaskNow(id) { return safeAction(() => api(`/api/call-tasks/${id}/run-now`, { method: 'POST' }), 'Задача отправлена в очередь'); }
 function cancelTask(id) {
-  if (!confirm('Отменить задачу звонка?')) return;
   return safeAction(() => api(`/api/call-tasks/${id}/cancel`, { method: 'POST' }), 'Задача отменена');
 }
 async function rescheduleTask(id, value) {
@@ -138,7 +174,6 @@ async function submitRescheduleModal(form) {
 }
 
 function deleteStopItem(id) {
-  if (!confirm('Удалить номер из стоп-листа?')) return;
   return safeAction(() => api(`/api/stop-list/${id}`, { method: 'DELETE' }), 'Номер удалён из стоп-листа');
 }
 async function addPhoneToStopList(phone, leadId = null) {
@@ -152,7 +187,7 @@ async function addPhoneToStopList(phone, leadId = null) {
 async function createCampaignForm(form) {
   const data = formToJson(form);
   if (!data.calls_per_hour) data.calls_per_hour = 60;
-  await safeAction(() => api('/api/campaigns', { method: 'POST', body: JSON.stringify(data) }), 'Кампания создана');
+  await safeAction(() => api('/api/campaigns', { method: 'POST', body: JSON.stringify(data) }), 'Группа обзвона создана');
 }
 async function createLeadForm(form) {
   if (!validateDatetimeInputs(form)) return;
@@ -438,12 +473,41 @@ function toggleQueueMode(mode) {
 
   if (mode === 'campaign') {
     const root = getDeclarerPickerRoot?.();
-    const results = root?.querySelector('[data-declarer-results]');
-    if (results && !root._declarerItems) {
-      results.classList.remove('hidden');
-      results.innerHTML = '<div class="declarer-result muted">Введите название, ИНН или регион и нажмите “Найти”.</div>';
-    }
+    // Load the company list right away so the user immediately sees what to pick from.
+    if (root && !(root._declarerItems || []).length) loadDeclarersList(root);
   }
+}
+
+function addInfoVarRow(key = '', value = '') {
+  const container = document.getElementById('infoVarsRows');
+  if (!container) return;
+  const row = document.createElement('div');
+  row.className = 'kv-row';
+  const k = document.createElement('input');
+  k.className = 'kv-key';
+  k.placeholder = 'Ключ (name)';
+  k.value = key;
+  const v = document.createElement('input');
+  v.className = 'kv-value';
+  v.placeholder = 'Значение (Иван)';
+  v.value = value;
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn btn-sm btn-danger';
+  del.textContent = '×';
+  del.onclick = () => row.remove();
+  row.append(k, v, del);
+  container.appendChild(row);
+}
+
+function collectInfoVars(form) {
+  const obj = {};
+  form.querySelectorAll('.kv-row').forEach((row) => {
+    const key = (row.querySelector('.kv-key')?.value || '').trim();
+    const value = (row.querySelector('.kv-value')?.value || '').trim();
+    if (key) obj[key] = value;
+  });
+  return obj;
 }
 
 async function addToQueueForm(form) {
@@ -451,13 +515,60 @@ async function addToQueueForm(form) {
   const data = formToJson(form);
   const mode = (form.querySelector('input[name="mode"]:checked') || {}).value || 'simple';
   data.mode = mode;
-  if (mode === 'simple') delete data.campaign_id;
+  // В режиме «Компании» группа определяется автоматически (блок компании),
+  // поэтому выбранная группа обзвона учитывается только в режиме «Номер».
+  if (mode === 'campaign') delete data.campaign_id;
+  const infoVars = collectInfoVars(form);
+  if (Object.keys(infoVars).length) data.info_vars = infoVars; else delete data.info_vars;
   await safeAction(() => api('/api/call-tasks/add-to-queue', {
     method: 'POST',
     body: JSON.stringify(data)
   }), 'Задача добавлена в очередь');
 }
 
+
+function toggleImportNewGroup(select) {
+  const block = document.querySelector('[data-import-new]');
+  if (block) block.classList.toggle('hidden', !!select.value);
+}
+
+async function importCsvForm(form) {
+  const fileInput = form.querySelector('input[name="file"]');
+  if (!fileInput || !fileInput.files.length) { showToast('Выберите CSV-файл', 'error'); return; }
+  if (!validateDatetimeInputs(form)) return;
+
+  const box = form.querySelector('[data-import-result]');
+  const submit = form.querySelector('[data-import-submit]');
+  const body = new FormData(form);
+  body.set('start_now', form.querySelector('input[name="start_now"]').checked ? 'true' : 'false');
+
+  if (submit) { submit.disabled = true; submit.textContent = 'Импортирую…'; }
+  if (box) { box.style.display = 'block'; box.innerHTML = '<div class="field-hint">Загружаю файл и создаю очередь…</div>'; }
+
+  try {
+    // FormData: Content-Type ставит браузер сам (с boundary), поэтому не используем api().
+    const res = await fetch(withBasePath('/api/call-tasks/import-csv'), { method: 'POST', body });
+    const text = await res.text();
+    if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
+    const data = JSON.parse(text);
+    const skipped = Object.entries(data.skipped || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'нет';
+    if (box) {
+      box.innerHTML = `<div class="settings-note"><div class="settings-note-title">Импорт завершён</div>`
+        + `<div>Группа: <b>${escapeHtml(data.campaign_name || '')}</b></div>`
+        + `<div>Строк в файле: ${data.rows_in_file} · создано задач: <b>${data.created}</b>`
+        + (data.enqueued ? ` · поставлено в работу: ${data.enqueued}` : '') + `</div>`
+        + `<div>Пропущено — ${escapeHtml(skipped)}</div></div>`;
+    }
+    showToast(`Импортировано задач: ${data.created}`);
+    setTimeout(() => location.href = `${location.pathname}?campaign_id=${data.campaign_id}`, 1200);
+  } catch (err) {
+    console.error(err);
+    if (box) box.innerHTML = `<div class="auth-error">Ошибка импорта: ${escapeHtml(err.message)}</div>`;
+    showToast('Импорт не удался', 'error');
+  } finally {
+    if (submit) { submit.disabled = false; submit.textContent = 'Импортировать'; }
+  }
+}
 
 function collectRetrySettings(form) {
   const statuses = ['no_answer', 'busy', 'failed', 'short_call', 'rejected', 'voicemail'];
@@ -479,7 +590,6 @@ async function updateRetrySettingsForm(form) {
 }
 
 function deleteTask(id) {
-  if (!confirm('Удалить объект из очереди? История попыток по этой задаче тоже будет удалена.')) return;
   return safeAction(() => api(`/api/call-tasks/${id}`, { method: 'DELETE' }), 'Объект удалён из очереди');
 }
 
@@ -507,12 +617,12 @@ async function updateCampaignSettingsForm(form) {
   await safeAction(() => api(`/api/campaigns/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data)
-  }), 'Настройки кампании сохранены');
+  }), 'Настройки группы обзвона сохранены');
 }
 
 async function createCampaignFromModal(form) {
   const data = formToJson(form);
-  await safeAction(() => api('/api/campaigns', { method: 'POST', body: JSON.stringify(data) }), 'Кампания создана');
+  await safeAction(() => api('/api/campaigns', { method: 'POST', body: JSON.stringify(data) }), 'Группа обзвона создана');
 }
 
 function declarerRoot(buttonOrEl) {
@@ -546,6 +656,7 @@ function declarerSummary(item) {
   const parts = [];
   if (item.inn) parts.push(`ИНН: ${escapeHtml(item.inn)}`);
   if (item.region) parts.push(`Регион: ${escapeHtml(item.region)}`);
+  if (item.activity) parts.push(escapeHtml(item.activity));
   if (item.phone) parts.push(`Тел: ${escapeHtml(item.phone)}`);
   return parts.join(' · ') || 'данные не заполнены';
 }
@@ -560,6 +671,7 @@ function getDeclarerSearchText(item) {
     item.phone,
     item.address,
     item.okved,
+    item.activity,
     item.opf,
     item.state,
     item.source_table,
@@ -615,38 +727,39 @@ async function loadDeclarerCompanies(button) {
   return searchDeclarersForQueue(button);
 }
 
-async function searchDeclarersForQueue(button) {
-  const root = declarerRoot(button);
-  if (!root) return;
-  const input = root.querySelector('[data-declarer-search]');
-  const results = root.querySelector('[data-declarer-results]');
-  const q = (input?.value || '').trim();
-
-  if (!results) return;
+async function loadDeclarersList(root, q = '') {
+  const results = root?.querySelector('[data-declarer-results]');
+  if (!root || !results) return;
   results.classList.remove('hidden');
-
-  if (!q) {
-    root._declarerItems = [];
-    results.innerHTML = '<div class="declarer-result muted">Введите название, ИНН или регион и нажмите “Найти”.</div>';
-    return;
-  }
-
-  results.innerHTML = '<div class="declarer-result muted">Ищу компании...</div>';
+  results.innerHTML = '<div class="declarer-result muted">Загружаю список компаний...</div>';
 
   try {
-    const data = await api(`/api/declarers/search?q=${encodeURIComponent(q)}&limit=100`);
+    const url = q
+      ? `/api/declarers/search?q=${encodeURIComponent(q)}&limit=200`
+      : '/api/declarers/search?limit=500';
+    const data = await api(url);
     if (!data.ok) {
       root._declarerItems = [];
       results.innerHTML = `<div class="declarer-result error">${escapeHtml(data.error || 'Источник компаний не настроен')}</div>`;
       return;
     }
-
     root._declarerItems = data.items || [];
-    renderDeclarerResults(root, root._declarerItems, q);
+    // Server search already narrowed the list; client filter applies only the local input value.
+    const input = root.querySelector('[data-declarer-search]');
+    renderDeclarerResults(root, root._declarerItems, q ? '' : (input?.value || ''));
   } catch (err) {
     root._declarerItems = [];
-    results.innerHTML = `<div class="declarer-result error">Ошибка поиска: ${escapeHtml(err.message)}</div>`;
+    results.innerHTML = `<div class="declarer-result error">Ошибка загрузки: ${escapeHtml(err.message)}</div>`;
   }
+}
+
+async function searchDeclarersForQueue(button) {
+  const root = declarerRoot(button);
+  if (!root) return;
+  const input = root.querySelector('[data-declarer-search]');
+  const q = (input?.value || '').trim();
+  // Empty query -> reload the default full list; otherwise server-side search.
+  return loadDeclarersList(root, q);
 }
 
 async function selectDeclarerForQueue(button) {
@@ -685,7 +798,7 @@ function companyDetailHtml(item) {
         ${row('ОГРН', item.ogrn)}
         ${row('Регион', item.region)}
         ${row('Телефон', item.phone)}
-        ${row('ОКВЭД', item.okved)}
+        ${row('Деятельность', item.activity)}
         ${row('ОПФ', item.opf)}
         ${row('Статус', item.state)}
         ${row('Адрес', item.address)}
@@ -695,25 +808,6 @@ function companyDetailHtml(item) {
 }
 
 
-
-function clearDeclarerSelection(button) {
-  const root = declarerRoot(button);
-  const form = button?.closest?.('form') || document.getElementById('addQueueForm');
-  if (!root || !form) return;
-
-  if (form.declarer_id) form.declarer_id.value = '';
-  if (form.company_inn) form.company_inn.value = '';
-  if (form.company_ogrn) form.company_ogrn.value = '';
-  if (form.company_address) form.company_address.value = '';
-
-  const selected = root.querySelector('[data-declarer-selected]');
-  if (selected) {
-    selected.classList.add('empty-state');
-    selected.innerHTML = '<strong>Компания не выбрана</strong><span>Выберите компанию из списка слева, чтобы увидеть полные данные и подставить их в звонок.</span>';
-  }
-
-  root.querySelectorAll('.company-card.selected').forEach(el => el.classList.remove('selected'));
-}
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target.matches('[data-declarer-search]')) {
@@ -729,6 +823,9 @@ function populateDeclarerForm(form, root, item) {
   form.company_inn.value = item.inn || '';
   form.company_ogrn.value = item.ogrn || '';
   form.company_address.value = item.address || '';
+  // Форма создания группы: подставляем название компании как имя группы.
+  const nameInput = form.querySelector('input[name="name"]');
+  if (nameInput) nameInput.value = item.name || nameInput.value;
   if (form.company_name) form.company_name.value = item.name || '';
   if (form.region) form.region.value = item.region || item.address || '';
   if (form.phone && item.phone) form.phone.value = item.phone;

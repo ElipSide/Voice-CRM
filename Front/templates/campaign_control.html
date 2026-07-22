@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ campaign.name }} — управление{% endblock %}
 {% block page_title %}{{ campaign.name }}{% endblock %}
-{% block page_subtitle %}Пульт кампании: очередь, лиды, звонки и результаты{% endblock %}
+{% block page_subtitle %}Пульт группы обзвона: очередь, лиды, звонки и результаты{% endblock %}
 {% block top_actions %}
 <button class="btn btn-blue" onclick="openCampaignSettingsFromButton(this)" data-id="{{ campaign.id }}" data-name="{{ campaign.name|e }}" data-description="{{ (campaign.description or "")|e }}" data-script-id="{{ campaign.script_id or "" }}" data-max-attempts="{{ campaign.max_attempts }}" data-max-concurrent-calls="{{ campaign.max_concurrent_calls }}" data-calls-per-hour="{{ campaign.calls_per_hour }}" data-timezone="{{ campaign.timezone }}" data-start-time="{{ campaign.start_time|time }}" data-end-time="{{ campaign.end_time|time }}">⚙ Настройки</button>
 <button class="btn btn-primary" onclick="startCampaign({{ campaign.id }})">▶ Старт</button>
@@ -11,7 +11,7 @@
 {% endblock %}
 {% block content %}
 <div class="metrics">
-  <div class="metric"><div class="metric-label">Лидов</div><div class="metric-value">{{ local_stats.leads }}</div><div class="metric-delta">в кампании</div></div>
+  <div class="metric"><div class="metric-label">Лидов</div><div class="metric-value">{{ local_stats.leads }}</div><div class="metric-delta">в группе обзвона</div></div>
   <div class="metric"><div class="metric-label">В очереди</div><div class="metric-value">{{ local_stats.queue }}</div><div class="metric-delta">ожидают запуска</div></div>
   <div class="metric"><div class="metric-label">Готово</div><div class="metric-value">{{ local_stats.completed }}</div><div class="metric-delta delta-up">звонков завершено</div></div>
   <div class="metric"><div class="metric-label">Горячих</div><div class="metric-value">{{ local_stats.hot }}</div><div class="metric-delta delta-up">нужно менеджеру</div></div>
@@ -19,7 +19,7 @@
 
 <div class="split" style="margin-bottom:16px">
   <div class="panel">
-    <div class="panel-header"><div class="panel-title">Параметры кампании</div><span class="badge {{ campaign.status|badge_class }}">{{ campaign.status|status_label }}</span></div>
+    <div class="panel-header"><div class="panel-title">Параметры группы обзвона</div><span class="badge {{ campaign.status|badge_class }}">{{ campaign.status|status_label }}</span></div>
     <div class="panel-body"><div class="kv">
       <div class="k">Описание</div><div class="v">{{ campaign.description or '—' }}</div>
       <div class="k">Попыток</div><div class="v">{{ campaign.max_attempts }}</div>
@@ -38,20 +38,20 @@
 </div>
 
 <div class="panel" style="margin-bottom:16px">
-  <div class="panel-header"><div class="panel-title">Очередь кампании</div><a class="btn btn-sm" href="{{ base_path }}/queue?campaign_id={{ campaign.id }}">Открыть фильтр</a></div>
+  <div class="panel-header"><div class="panel-title">Очередь группы обзвона</div><a class="btn btn-sm" href="{{ base_path }}/queue?campaign_id={{ campaign.id }}">Открыть фильтр</a></div>
   <div class="table-wrap"><table>
     <thead><tr><th>ID</th><th>Лид</th><th>Телефон</th><th>Цель</th><th>Статус</th><th>Попыток</th><th>Время</th><th>Действия</th></tr></thead>
     <tbody>{% for t in tasks %}<tr>
       <td class="mono">{{ t.id }}</td>
       <td><a class="row-title" href="{{ base_path }}/leads/{{ t.lead_id }}/card">{{ t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id) }}</a><div class="row-sub">{{ t.lead.region or '—' }}</div></td>
       <td class="mono">{{ t.phone }}</td><td>{{ t.objective|short(90) }}</td><td><span class="badge {{ t.status|badge_class }}">{{ t.status|status_label }}</span></td><td class="mono">{{ t.attempt_count }}</td><td class="mono">{{ t.scheduled_at|dt }}</td>
-      <td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="rescheduleTask({{ t.id }})">Перенести</button><button class="btn btn-sm" onclick="cancelTask({{ t.id }})">Отмена</button><button class="btn btn-sm btn-danger" onclick="deleteTask({{ t.id }})">Удалить</button></td>
+      <td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="openRescheduleTaskModal(this)" data-task-id="{{ t.id }}" data-scheduled-at="{{ t.scheduled_at|dt_local }}" data-task-label="{{ (t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id))|e }}">Перенести</button><button class="btn btn-sm" onclick="cancelTask({{ t.id }})">Отмена</button><button class="btn btn-sm btn-danger" onclick="deleteTask({{ t.id }})">Удалить</button></td>
     </tr>{% else %}<tr><td colspan="8" class="empty">Задач нет</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>
 
 <div class="split">
-  <div class="panel"><div class="panel-header"><div class="panel-title">Лиды кампании</div><a class="btn btn-sm" href="{{ base_path }}/leads-page?campaign_id={{ campaign.id }}">Все лиды</a></div>
+  <div class="panel"><div class="panel-header"><div class="panel-title">Лиды группы обзвона</div><a class="btn btn-sm" href="{{ base_path }}/leads-page?campaign_id={{ campaign.id }}">Все лиды</a></div>
     <div class="table-wrap"><table><thead><tr><th>Лид</th><th>Телефон</th><th>Статус</th><th>Попыток</th></tr></thead><tbody>{% for l in leads %}<tr><td><a class="row-title" href="{{ base_path }}/leads/{{ l.id }}/card">{{ l.company_name or l.contact_name or ('Лид #' ~ l.id) }}</a><div class="row-sub">{{ l.equipment_interest or '—' }}</div></td><td class="mono">{{ l.phone }}</td><td><span class="badge {{ l.status|badge_class }}">{{ l.status|status_label }}</span></td><td class="mono">{{ l.attempts_count }}</td></tr>{% else %}<tr><td colspan="4" class="empty">Лидов нет</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <div class="panel"><div class="panel-header"><div class="panel-title">История звонков</div></div>

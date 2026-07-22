@@ -1,12 +1,64 @@
 {% extends "base.html" %}
 {% block title %}Дашборд — Voice CRM{% endblock %}
 {% block page_title %}Дашборд{% endblock %}
-{% block page_subtitle %}Живой контроль очереди, звонилки и горячих лидов{% endblock %}
+{% block page_subtitle %}Статистика обзвона, воронка, исходы звонков и живой контроль очереди{% endblock %}
 {% block top_actions %}
 <a class="btn" href="{{ base_path }}/queue">Очередь</a>
-<a class="btn btn-primary" href="{{ base_path }}/campaigns-page">+ Кампания</a>
+<a class="btn btn-primary" href="{{ base_path }}/campaigns-page">+ Группа обзвона</a>
 {% endblock %}
 {% block content %}
+<style>
+  .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r2); padding: 14px 16px; }
+  .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--text3); margin-bottom: 8px; }
+  .kpi-value { font-size: 25px; font-weight: 600; line-height: 1; color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .kpi-value small { font-size: 15px; color: var(--text2); font-weight: 500; }
+  .kpi-sub { font-size: 11px; color: var(--text3); margin-top: 8px; }
+  .kpi-sub.up { color: var(--green-text); }
+  @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .obar { display: grid; grid-template-columns: 128px 1fr 84px; align-items: center; gap: 10px; padding: 8px 0; }
+  .obar + .obar { border-top: 1px solid var(--border); }
+  .obar-track { height: 8px; background: var(--bg4); border-radius: 6px; overflow: hidden; }
+  .obar-fill { height: 100%; border-radius: 6px; }
+  .obar-val { text-align: right; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text3); }
+  .obar-val b { color: var(--text); }
+
+  .funnel-step { padding: 10px 0; }
+  .funnel-step + .funnel-step { border-top: 1px solid var(--border); }
+  .funnel-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; margin-bottom: 7px; }
+  .funnel-head .n { font-weight: 600; color: var(--text); }
+  .funnel-head .v { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text2); }
+  .funnel-head .v b { color: var(--text); font-size: 14px; }
+  .funnel-track { height: 11px; background: var(--bg4); border-radius: 6px; overflow: hidden; }
+  .funnel-fill { height: 100%; border-radius: 6px; transition: width .3s; }
+
+  .dist-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; font-size: 12px; }
+  .dist-row + .dist-row { border-top: 1px solid var(--border); }
+  .dist-row .v { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: var(--text); }
+  .chart-legend { display: flex; gap: 14px; align-items: center; font-size: 11px; color: var(--text3); }
+  .chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  .seg-toggle { display: inline-flex; border: 1px solid var(--border2); border-radius: 8px; overflow: hidden; }
+  .seg { padding: 6px 13px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: var(--bg2); color: var(--text2); }
+  .seg + .seg { border-left: 1px solid var(--border2); }
+  .seg.active { background: var(--green); color: #fff; }
+
+  .action-row { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+  .action-row:last-child { border-bottom: none; }
+  .action-ic { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+  .action-ic.tone-green { background: var(--green-dim); color: var(--green-text); }
+  .action-ic.tone-blue { background: var(--blue-dim); color: var(--blue-text); }
+  .action-ic.tone-amber { background: var(--amber-dim); color: var(--amber-text); }
+  .action-ic.tone-red { background: var(--red-dim); color: var(--red-text); }
+  .action-body { flex: 1; min-width: 0; }
+  .action-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .action-sub { font-size: 11px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .action-meta { font-size: 11px; color: var(--text3); width: 78px; text-align: right; flex-shrink: 0; }
+  .hdr-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex-shrink: 0; }
+</style>
+
 {% if active_call %}
 <div class="active-call">
   <div class="call-wave"><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div></div>
@@ -19,51 +71,164 @@
 </div>
 {% endif %}
 
-<div class="metrics">
-  <div class="metric"><div class="metric-label">Звонков сегодня</div><div class="metric-value">{{ stats.calls_today }}</div><div class="metric-delta delta-up">Ответов: {{ stats.answered_today }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:74%"></div></div></div>
-  <div class="metric"><div class="metric-label">Дозвон</div><div class="metric-value">{{ stats.dial_rate }}<span style="font-size:16px;color:var(--text2)">%</span></div><div class="metric-delta">answered / total</div><div class="metric-bar"><div class="metric-bar-fill" style="width:{{ stats.dial_rate if stats.dial_rate <= 100 else 100 }}%;background:var(--amber)"></div></div></div>
-  <div class="metric"><div class="metric-label">Квалифицировано</div><div class="metric-value">{{ stats.qualified_today }}</div><div class="metric-delta delta-up">Горячих: {{ stats.hot_leads }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:45%;background:var(--blue)"></div></div></div>
-  <div class="metric"><div class="metric-label">В очереди</div><div class="metric-value">{{ stats.queue_count }}</div><div class="metric-delta">Активных кампаний: {{ stats.active_campaigns }}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:55%;background:var(--purple)"></div></div></div>
+<div class="panel" style="margin-bottom:16px">
+  <form class="filters" method="get" style="border-bottom:none">
+    <span style="font-size:12px;font-weight:600;color:var(--text2)">Период статистики:</span>
+    <input type="date" name="date_from" value="{{ sel_date_from }}" onchange="this.form.submit()" style="max-width:160px" />
+    <span style="color:var(--text3)">—</span>
+    <input type="date" name="date_to" value="{{ sel_date_to }}" onchange="this.form.submit()" style="max-width:160px" />
+    <a class="btn btn-sm {% if period_label == 'сегодня' %}btn-primary{% endif %}" href="{{ base_path }}/">Сегодня</a>
+    <a class="btn btn-sm" href="{{ base_path }}/?date_from={{ quick_dates.yesterday }}&date_to={{ quick_dates.yesterday }}">Вчера</a>
+    <a class="btn btn-sm" href="{{ base_path }}/?date_from={{ quick_dates.week_ago }}&date_to={{ quick_dates.today }}">7 дней</a>
+    <a class="btn btn-sm" href="{{ base_path }}/?date_from={{ quick_dates.month_ago }}&date_to={{ quick_dates.today }}">30 дней</a>
+    <span class="panel-sub" style="margin-left:auto">за <b style="color:var(--text2)">{{ period_label }}</b></span>
+    <span style="font-size:11px;color:var(--text3)">Компоновка:</span>
+    <div class="seg-toggle">
+      <button type="button" class="seg active" data-dash-btn="overview" onclick="setDashView('overview')">Обзор</button>
+      <button type="button" class="seg" data-dash-btn="ops" onclick="setDashView('ops')">Операционка</button>
+    </div>
+  </form>
 </div>
 
+<!-- KPI -->
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-label">Звонков</div>
+    <div class="kpi-value">{{ stats.calls }}</div>
+    <div class="kpi-sub up">Дозвонились: {{ stats.answered }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Дозвон</div>
+    <div class="kpi-value">{{ stats.answer_rate }}<small>%</small></div>
+    <div class="kpi-sub">ответы / все звонки</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Средний разговор</div>
+    <div class="kpi-value" style="font-size:21px">{{ stats.avg_duration_fmt }}</div>
+    <div class="kpi-sub">в эфире всего: {{ stats.total_talk_fmt }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Квалифицировано</div>
+    <div class="kpi-value">{{ stats.qualified }}</div>
+    <div class="kpi-sub up">заинтересованы: {{ stats.interested }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Конверсия в интерес</div>
+    <div class="kpi-value">{{ stats.conversion }}<small>%</small></div>
+    <div class="kpi-sub">ср. скоринг: {{ stats.avg_score or '—' }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">В очереди сейчас</div>
+    <div class="kpi-value">{{ stats.queue_count }}</div>
+    <div class="kpi-sub">активных групп: {{ stats.active_campaigns }}</div>
+  </div>
+</div>
+
+<!-- Требует действий сейчас -->
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header"><span class="hdr-dot"></span><div class="panel-title">Требует действий сейчас</div><div class="panel-sub">перезвоны, горячие лиды и проблемные номера</div></div>
+  {% for a in action_items %}
+  <div class="action-row">
+    <span class="action-ic tone-{{ a.tone }}">{{ a.icon }}</span>
+    <div class="action-body"><div class="action-title">{{ a.title }}</div><div class="action-sub">{{ a.subtitle }}</div></div>
+    <span class="badge {{ a.badge_cls }}">{{ a.badge }}</span>
+    <span class="action-meta mono">{{ a.meta }}</span>
+    {% if a.task_id %}<button class="btn btn-sm btn-primary" onclick="runTaskNow({{ a.task_id }})">{{ a.btn }}</button>
+    {% else %}<a class="btn btn-sm btn-primary" href="{{ base_path }}{{ a.href }}">{{ a.btn }}</a>{% endif %}
+  </div>
+  {% else %}<div class="empty" style="padding:20px">Сейчас ничего не требует действий — очередь под контролем.</div>{% endfor %}
+</div>
+
+<div data-dash-view="overview">
+<!-- Исходы + Воронка -->
 <div class="two-col">
   <div class="panel">
-    <div class="panel-header"><div class="panel-title">Активность по часам</div><div class="panel-sub">Звонки / ответы</div></div>
-    <div class="chart-area">
-      {% for h in hourly %}
-      <div class="bar-group" title="{{ h.hour }}:00 — {{ h.calls }} звонков, {{ h.done }} ответов">
-        <div class="bar calls" style="height:{{ h.calls_h }}px"></div>
-        <div class="bar done" style="height:{{ h.done_h }}px"></div>
+    <div class="panel-header"><div class="panel-title">Исходы звонков</div><div class="panel-sub">{{ period_label }} · всего {{ stats.calls }}</div></div>
+    <div class="panel-body">
+      {% for o in stats.outcomes %}
+      <div class="obar">
+        <div><span class="badge {{ o.status|badge_class }}">{{ o.status|status_label }}</span></div>
+        <div class="obar-track"><div class="obar-fill" style="width:{{ o.pct }}%;background:{{ o.color }}"></div></div>
+        <div class="obar-val"><b>{{ o.count }}</b> · {{ o.pct }}%</div>
+      </div>
+      {% else %}<div class="empty">Звонков за период не было</div>{% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Воронка</div><div class="panel-sub">от звонка до интереса</div></div>
+    <div class="panel-body">
+      {% for f in stats.funnel %}
+      <div class="funnel-step">
+        <div class="funnel-head"><span class="n">{{ f.label }}</span><span class="v"><b>{{ f.count }}</b> · {{ f.pct }}%</span></div>
+        <div class="funnel-track"><div class="funnel-fill" style="width:{{ f.pct }}%;background:{{ f.color }}"></div></div>
       </div>
       {% endfor %}
     </div>
-    <div class="chart-labels">{% for h in hourly %}<div class="chart-label">{{ h.hour }}</div>{% endfor %}</div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-header"><div class="panel-title">Лента событий</div><span class="live-indicator"><span class="status-dot" style="margin:0"></span>Live</span></div>
-    <div class="feed">
-      {% if events %}
-        {% for e in events %}
-        <div class="feed-item">
-          <div class="feed-icon call">•</div>
-          <div class="feed-body"><div class="feed-name">{{ e.event_type|status_label }}</div><div class="feed-detail">{{ e.message or 'Событие кампании' }}</div><div class="feed-time mono">{{ e.created_at|dt }}</div></div>
-        </div>
-        {% endfor %}
-      {% else %}
-        {% for a in recent_attempts %}
-        <div class="feed-item">
-          <div class="feed-icon {% if a.status == 'answered' %}done{% elif a.status in ['no_answer','failed','rejected'] %}miss{% else %}call{% endif %}">{% if a.status == 'answered' %}✓{% elif a.status in ['no_answer','failed','rejected'] %}✗{% else %}↗{% endif %}</div>
-          <div class="feed-body"><div class="feed-name">{% if a.lead %}{{ a.lead.company_name or a.lead.contact_name or ('Лид #' ~ a.lead_id) }}{% else %}Звонок{% endif %}</div><div class="feed-detail">{{ a.status|status_label }} · {{ a.duration_sec or 0 }} сек</div><div class="feed-time mono">{{ a.created_at|dt }}</div></div>
-        </div>
-        {% else %}<div class="empty">Событий пока нет. Запусти кампанию или демо-данные.</div>{% endfor %}
-      {% endif %}
-    </div>
   </div>
 </div>
 
+<!-- Графики -->
+{% if stats.daily %}
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Динамика по дням</div><div class="chart-legend"><span><i style="background:var(--blue)"></i>звонки</span><span><i style="background:var(--green)"></i>ответы</span></div></div>
+    <div class="chart-area">
+      {% for d in stats.daily %}<div class="bar-group" title="{{ d.label }} — {{ d.calls }} звонков, {{ d.done }} ответов"><div class="bar calls" style="height:{{ d.calls_h }}px"></div><div class="bar done" style="height:{{ d.done_h }}px"></div></div>{% endfor %}
+    </div>
+    <div class="chart-labels">{% for d in stats.daily %}<div class="chart-label">{{ d.label }}</div>{% endfor %}</div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Активность по часам</div><div class="chart-legend"><span><i style="background:var(--blue)"></i>звонки</span><span><i style="background:var(--green)"></i>ответы</span></div></div>
+    <div class="chart-area">
+      {% for h in stats.hourly %}<div class="bar-group" title="{{ h.hour }}:00 — {{ h.calls }} звонков, {{ h.done }} ответов"><div class="bar calls" style="height:{{ h.calls_h }}px"></div><div class="bar done" style="height:{{ h.done_h }}px"></div></div>{% endfor %}
+    </div>
+    <div class="chart-labels">{% for h in stats.hourly %}<div class="chart-label">{{ h.hour }}</div>{% endfor %}</div>
+  </div>
+</div>
+{% else %}
 <div class="panel" style="margin-bottom:16px">
-  <div class="panel-header"><div class="panel-title">Очередь на ближайшие звонки</div><a class="btn btn-sm" href="{{ base_path }}/queue">Открыть очередь</a></div>
+  <div class="panel-header"><div class="panel-title">Активность по часам</div><div class="chart-legend"><span><i style="background:var(--blue)"></i>звонки</span><span><i style="background:var(--green)"></i>ответы</span></div></div>
+  <div class="chart-area">
+    {% for h in stats.hourly %}<div class="bar-group" title="{{ h.hour }}:00 — {{ h.calls }} звонков, {{ h.done }} ответов"><div class="bar calls" style="height:{{ h.calls_h }}px"></div><div class="bar done" style="height:{{ h.done_h }}px"></div></div>{% endfor %}
+  </div>
+  <div class="chart-labels">{% for h in stats.hourly %}<div class="chart-label">{{ h.hour }}</div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<!-- Распределения -->
+<div class="three-col">
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Лиды по статусам</div><div class="panel-sub">всего {{ stats.total_leads }}</div></div>
+    <div class="panel-body">
+      {% for l in stats.lead_status %}
+      <div class="dist-row"><span class="badge {{ l.status|badge_class }}">{{ l.status|status_label }}</span><span class="v">{{ l.count }}</span></div>
+      {% else %}<div class="empty">Лидов нет</div>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Очередь по статусам</div><div class="panel-sub">ждут звонка</div></div>
+    <div class="panel-body">
+      {% for q in stats.queue_breakdown %}
+      <div class="dist-row"><span class="badge {{ q.status|badge_class }}">{{ q.status|status_label }}</span><span class="v">{{ q.count }}</span></div>
+      {% else %}<div class="empty">Очередь пустая</div>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="panel-title">Топ групп обзвона</div><div class="panel-sub">{{ period_label }}</div></div>
+    <div class="panel-body">
+      {% for c in stats.top_campaigns %}
+      <div class="dist-row"><span class="row-title" style="font-size:12px">{{ c.name|short(26) }}</span><span class="v">{{ c.calls }} зв · {{ c.rate }}%</span></div>
+      {% else %}<div class="empty">Нет звонков за период</div>{% endfor %}
+    </div>
+  </div>
+</div>
+</div><!-- /overview -->
+
+<div data-dash-view="ops" class="hidden">
+<!-- Очередь ближайших -->
+<div class="panel" style="margin-bottom:16px">
+  <div class="panel-header"><div class="panel-title">Ближайшие звонки</div><a class="btn btn-sm" href="{{ base_path }}/queue">Открыть очередь</a></div>
   <div class="table-wrap"><table>
     <thead><tr><th>Лид</th><th>Телефон</th><th>Цель</th><th>Статус</th><th>Попыток</th><th>Время</th><th>Действия</th></tr></thead>
     <tbody>
@@ -75,32 +240,43 @@
       <td><span class="badge {{ t.status|badge_class }}">{{ t.status|status_label }}</span></td>
       <td class="mono">{{ t.attempt_count }}</td>
       <td class="mono">{{ t.scheduled_at|dt }}</td>
-      <td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="rescheduleTask({{ t.id }})">Перенести</button></td>
+      <td class="actions"><button class="btn btn-sm btn-primary" onclick="runTaskNow({{ t.id }})">Сейчас</button><button class="btn btn-sm" onclick="openRescheduleTaskModal(this)" data-task-id="{{ t.id }}" data-scheduled-at="{{ t.scheduled_at|dt_local }}" data-task-label="{{ (t.lead.company_name or t.lead.contact_name or ('Лид #' ~ t.lead_id))|e }}">Перенести</button></td>
     </tr>
     {% else %}<tr><td colspan="7" class="empty">Очередь пустая</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </div>
 
-<div class="three-col">
+<!-- Лента + операционка -->
+<div class="two-col">
   <div class="panel">
-    <div class="panel-header"><div class="panel-title">Кампании</div><a class="btn btn-sm" href="{{ base_path }}/campaigns-page">Все</a></div>
+    <div class="panel-header"><div class="panel-title">Последние звонки и события</div><span class="live-indicator"><span class="status-dot" style="margin:0"></span>Live</span></div>
     <div class="feed">
-      {% for c in campaigns %}<a class="feed-item" href="{{ base_path }}/campaigns/{{ c.id }}/control"><div class="feed-icon done">▶</div><div class="feed-body"><div class="feed-name">{{ c.name }}</div><div class="feed-detail"><span class="badge {{ c.status|badge_class }}">{{ c.status|status_label }}</span></div></div></a>{% else %}<div class="empty">Нет кампаний</div>{% endfor %}
+      {% for a in recent_attempts %}
+      <a class="feed-item" href="{{ base_path }}/leads/{{ a.lead_id }}/card">
+        <div class="feed-icon {% if a.status == 'answered' %}done{% elif a.status in ['no_answer','failed','rejected','busy'] %}miss{% else %}call{% endif %}">{% if a.status == 'answered' %}✓{% elif a.status in ['no_answer','failed','rejected','busy'] %}✗{% else %}↗{% endif %}</div>
+        <div class="feed-body"><div class="feed-name">{% if a.lead %}{{ a.lead.company_name or a.lead.contact_name or ('Лид #' ~ a.lead_id) }}{% else %}Звонок{% endif %}</div><div class="feed-detail">{{ a.status|status_label }} · {{ a.duration_sec or 0 }} сек</div><div class="feed-time mono">{{ a.created_at|dt }}</div></div>
+      </a>
+      {% else %}<div class="empty">Звонков пока не было</div>{% endfor %}
     </div>
   </div>
-  <div class="panel">
-    <div class="panel-header"><div class="panel-title">Номера</div><a class="btn btn-sm" href="{{ base_path }}/numbers-page">Управлять</a></div>
-    {% for n in numbers %}<div class="phone-row"><span class="badge {{ n.status|badge_class }}">{{ n.status }}</span><div class="phone-num mono">{{ n.phone }}</div><div class="health-bar"><div class="health-fill" style="width:{{ n.health_score }}%;background:var(--green)"></div></div><div class="row-sub">{{ n.calls_today }} зв.</div></div>{% else %}<div class="empty">Номера не добавлены</div>{% endfor %}
-  </div>
-  <div class="panel">
-    <div class="panel-header"><div class="panel-title">Быстрые действия</div></div>
-    <div class="panel-body actions">
-      <a class="btn btn-primary" href="{{ base_path }}/campaigns-page">Создать кампанию</a>
-      <a class="btn" href="{{ base_path }}/leads-page">Добавить лида</a>
-      <a class="btn" href="{{ base_path }}/scripts-page">Скрипты</a>
-      <a class="btn btn-danger" href="{{ base_path }}/stop-list-page">Стоп-лист</a>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-header"><div class="panel-title">Исходящие номера</div><a class="btn btn-sm" href="{{ base_path }}/numbers-page">Управлять</a></div>
+      {% for n in numbers %}<div class="phone-row"><span class="badge {{ n.status|badge_class }}">{{ n.status }}</span><div class="phone-num mono">{{ n.phone }}</div><div class="health-bar"><div class="health-fill" style="width:{{ n.health_score }}%;background:var(--green)"></div></div><div class="row-sub">{{ n.calls_today }} зв.</div></div>{% else %}<div class="empty">Номера не добавлены</div>{% endfor %}
+    </div>
+    <div class="panel">
+      <div class="panel-header"><div class="panel-title">Быстрые действия</div></div>
+      <div class="panel-body actions">
+        <a class="btn btn-primary" href="{{ base_path }}/queue">Добавить в очередь</a>
+        <a class="btn" href="{{ base_path }}/campaigns-page">Группы обзвона</a>
+        <a class="btn" href="{{ base_path }}/scripts-page">Скрипты</a>
+        <a class="btn" href="{{ base_path }}/leads-page">Лиды</a>
+        <a class="btn btn-danger" href="{{ base_path }}/stop-list-page">Стоп-лист</a>
+      </div>
     </div>
   </div>
 </div>
+</div><!-- /ops -->
 {% endblock %}

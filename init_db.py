@@ -5,8 +5,13 @@ from db.models import Base
 
 
 MIGRATION_COLUMNS = {
+    "campaigns": [
+        ("archived_at", "TIMESTAMP"),
+    ],
     "call_tasks": [
+        ("script_id", "INTEGER"),
         ("info", "TEXT"),
+        ("info_vars", "JSON"),
         ("prompt_snapshot_text", "TEXT"),
         ("prompt_requested_at", "TIMESTAMP"),
     ],
